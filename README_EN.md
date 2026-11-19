@@ -42,7 +42,7 @@ On the other hand, if you can freely use AI tools such as Claude Code or Cursor 
 
 ## **Why Convert First?**
 
-If you only need the AI to read one or two files, most AI services let you upload Office files directly. Project Analyzer helps when **there are many documents** and when **you want to check the content before handing it over**.
+If you only need the AI to read one or two files, most AI services let you upload files such as Word documents directly. However, **NotebookLM, for example, accepts Word, PowerPoint and PDF files but not Excel (.xlsx)** (as of November 2026; you need to convert to Google Sheets or similar). Project Analyzer helps when **there are many documents, including Excel files**, and when **you want to check the content before handing it over**.
 
 | Aspect | Uploading files directly | Converting with Project Analyzer |
 | --- | --- | --- |
