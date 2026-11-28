@@ -12,8 +12,9 @@
 Project Analyzer turns a folder that mixes Excel, Word and PowerPoint design documents, meeting minutes and source code into **Markdown that you can hand straight to NotebookLM and other AI tools**.
 Text inside screenshots pasted into those documents is captured as well, through OCR.
 
-<!-- TODO: Before/After image (docs/images/before-after.png)
-     Left: a folder of design documents (Excel, Word, PowerPoint, source) / Right: NotebookLM answering across documents -->
+![A folder of design documents converted and handed to NotebookLM, which is asked about mismatches between the design and the source code](https://raw.githubusercontent.com/flying-YT/ProjectAnalyzer/master/docs/images/before-after.png)
+
+*Left: the structure of the converted demo folder of design documents (Excel, Word, PowerPoint, source) / Right: NotebookLM pointing out mismatches across the design documents, meeting minutes and source code (the demo is in Japanese)*
 
 ## **Who Is It For?**
 
@@ -85,6 +86,10 @@ The source code of a web application built with this library is publicly availab
 * **.NET Runtime or SDK** (**version 8.0 or later**; .NET 6 / 7 are not supported as of v1.4.0 / SDK is required for development or running from source code)
 
 ### 📷 About the OCR Feature (--enable-ocr)
+
+![Text in a screen mockup pasted into Excel, extracted as text through OCR](https://raw.githubusercontent.com/flying-YT/ProjectAnalyzer/master/docs/images/ocr-comparison.png)
+
+*Right: an image pasted into an Excel screen design document / Left: the converted Markdown. Even the error message inside the image is captured as text.*
 
 As of v1.4.0, text in images is extracted by running the **PP-OCRv6 small** model from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) (ONNX format, about 31MB) on [ONNX Runtime](https://onnxruntime.ai/), called from .NET through [RapidOcrNet](https://github.com/BobLd/RapidOcrNet). A single model recognizes many languages, including Japanese and English.
 

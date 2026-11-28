@@ -12,8 +12,9 @@
 Excel・Word・PowerPointの設計書、議事録、ソースコードが混在したフォルダを、**NotebookLMなどのAIにそのまま渡せるMarkdown**に変換するツールです。
 資料に貼り付けられた画面キャプチャの文字も、OCRでテキストとして取り込みます。
 
-<!-- TODO: Before/After 画像（docs/images/before-after.png）
-     左：設計書フォルダ（Excel・Word・PowerPoint・ソース）／右：NotebookLMが資料をまたいで回答している画面 -->
+![設計書フォルダを変換してNotebookLMに読ませ、設計書とソースコードの食い違いを質問した例](https://raw.githubusercontent.com/flying-YT/ProjectAnalyzer/master/docs/images/before-after.png)
+
+*左：変換したデモ用設計書フォルダの構成（Excel・Word・PowerPoint・ソース）／右：NotebookLMが設計書・議事録・ソースコードをまたいで食い違いを指摘している画面*
 
 ## **こんな方に向いています**
 
@@ -85,6 +86,10 @@ Excel・Word・PowerPointの設計書、議事録、ソースコードが混在�
 * **.NET ランタイム または SDK** (**バージョン 8.0 以降**。v1.4.0 から .NET 6 / 7 はサポート対象外です / 開発やソースコードからの実行にはSDKが必要です)
 
 ### 📷 OCR機能（--enable-ocr）について
+
+![Excelに貼られた画面イメージの文字が、OCRでテキストとして取り込まれている例](https://raw.githubusercontent.com/flying-YT/ProjectAnalyzer/master/docs/images/ocr-comparison.png)
+
+*右：Excelの画面設計書に貼られた画像／左：変換後のMarkdown。画像の中のエラーメッセージまでテキストとして取り込まれています。*
 
 v1.4.0 から、画像内の文字抽出には [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) の **PP-OCRv6 small** モデル（ONNX形式、約31MB）を [ONNX Runtime](https://onnxruntime.ai/) 上で実行します（.NETからの呼び出しには [RapidOcrNet](https://github.com/BobLd/RapidOcrNet) を使用）。日本語・英語を含む多言語を1つのモデルで認識します。
 
