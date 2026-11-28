@@ -7,18 +7,58 @@
 
 📥 **[Download the latest release](https://github.com/flying-YT/ProjectAnalyzer/releases/latest)** | 📦 **[NuGet package](https://www.nuget.org/packages/ProjectAnalyzer.Core)**
 
-> [!IMPORTANT]
-> **Key changes in v1.4.0**
-> * **The OCR engine has changed.** OCR has moved from Tesseract to the **PP-OCRv6 small** model from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), running on ONNX Runtime. Installing Tesseract on the OS and placing trained data (tessdata) are no longer required; Windows, Linux and macOS all work with the NuGet package alone. Recognition accuracy has also improved substantially for Japanese screenshots, small text and tables.
-> * **The supported .NET versions are now .NET 8 and later.** .NET 6 and .NET 7 are no longer supported (both have reached end of support from Microsoft). To keep using .NET 6 / 7, use v1.3.2 or earlier.
+### **Hand a whole folder of design documents to your company's AI.**
+
+Project Analyzer turns a folder that mixes Excel, Word and PowerPoint design documents, meeting minutes and source code into **Markdown that you can hand straight to NotebookLM and other AI tools**.
+Text inside screenshots pasted into those documents is captured as well, through OCR.
+
+![A folder of design documents converted and handed to NotebookLM, which is asked about mismatches between the design and the source code](https://raw.githubusercontent.com/flying-YT/ProjectAnalyzer/master/docs/images/before-after.png)
+
+*Left: the structure of the converted demo folder of design documents (Excel, Word, PowerPoint, source) / Right: NotebookLM pointing out mismatches across the design documents, meeting minutes and source code (the demo is in Japanese)*
+
+## **Who Is It For?**
+
+* The AI you are allowed to use at work is limited to **NotebookLM** (or another specific service such as Copilot)
+* Installing new tools requires a request or approval, so you cannot just try things out
+* You have taken over a project with a large number of Excel designs, Word specifications, meeting minutes and source files, and need the big picture
+* You want to **see for yourself what will be handed to the AI** before you upload it
+
+On the other hand, if you can freely use AI tools such as Claude Code or Cursor that read your files directly, you may not need this tool.
+
+## **Try It in Three Steps**
+
+1. Download the zip from the [Releases page](https://github.com/flying-YT/ProjectAnalyzer/releases/latest) and extract it (the .NET runtime is bundled, so nothing needs to be installed).
+2. Run it on the folder you want to convert.
+
+   ```cmd
+   ProjectAnalyzer.Cli.exe "C:\docs\equipment-lending" "C:\docs\output" --enable-ocr --sanitize-html --no-codeblock
+   ```
+
+3. Add the generated `00_ProjectTree.md` and `01_ProjectContext.md` to NotebookLM as sources, and ask your questions.
+
+> [!TIP]
+> These three options (`--enable-ocr --sanitize-html --no-codeblock`) are the **recommended settings for NotebookLM**. With `--no-codeblock`, each file's content is written only once, which roughly halves the output size.
+
+<!-- TODO: Demo GIF (docs/images/demo.gif): run the command -> output files -> ask NotebookLM -->
+
+## **Why Convert First?**
+
+If you only need the AI to read one or two files, most AI services let you upload files such as Word documents directly. However, **NotebookLM, for example, accepts Word, PowerPoint and PDF files but not Excel (.xlsx)** (as of November 2026; you need to convert to Google Sheets or similar). Project Analyzer helps when **there are many documents, including Excel files**, and when **you want to check the content before handing it over**.
+
+| Aspect | Uploading files directly | Converting with Project Analyzer |
+| --- | --- | --- |
+| Number of files | Easily hits each service's upload or source limits | Hundreds of files fit into a few Markdown files |
+| Folder structure | Often lost (the AI cannot tell where a document lives) | Kept, with a tree and relative paths |
+| Text in pasted images | Not read by some services | Extracted as text through OCR |
+| Checking before upload | You cannot see how the AI interpreted the files | Review the generated Markdown, and edit it if needed, before uploading |
+| Repeated use | Upload by hand every time the documents change | Regenerate with the same command and share it with your team |
+| Runtime | — | Runs as a single executable; the conversion stays on your machine |
 
 ## **Overview**
 
 **Project Analyzer** is a .NET-based command-line tool and class library that analyzes the structure and content of a specified project folder **or GitHub repository** and outputs it as a Markdown file, making it easily consumable as context for AI (LLMs).
 
-It is especially useful when using a **GitHub repository** or **your own project folder** as a source for AI tools like **NotebookLM**.
-
-Furthermore, it supports reading not only source code but also **Office software files such as Word, Excel, and PowerPoint**. This allows you to provide the AI with the context of the entire project, including specifications and design documents.
+Besides source code, it **reads Word, Excel and PowerPoint files**, so you can give the AI the context of the entire project, including specifications and design documents. It runs standalone as a CLI, and it can also be embedded in your own application as a NuGet package (ProjectAnalyzer.Core).
 
 ## **Example Usage**
 
@@ -46,6 +86,10 @@ The source code of a web application built with this library is publicly availab
 * **.NET Runtime or SDK** (**version 8.0 or later**; .NET 6 / 7 are not supported as of v1.4.0 / SDK is required for development or running from source code)
 
 ### 📷 About the OCR Feature (--enable-ocr)
+
+![Text in a screen mockup pasted into Excel, extracted as text through OCR](https://raw.githubusercontent.com/flying-YT/ProjectAnalyzer/master/docs/images/ocr-comparison.png)
+
+*Right: an image pasted into an Excel screen design document / Left: the converted Markdown. Even the error message inside the image is captured as text.*
 
 As of v1.4.0, text in images is extracted by running the **PP-OCRv6 small** model from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) (ONNX format, about 31MB) on [ONNX Runtime](https://onnxruntime.ai/), called from .NET through [RapidOcrNet](https://github.com/BobLd/RapidOcrNet). A single model recognizes many languages, including Japanese and English.
 
@@ -86,6 +130,7 @@ To integrate it into your own project, add `ProjectAnalyzer.Core` via NuGet or o
 If there are files or folders you do not want to analyze, create a `.projectanalyzerignore` file in the root directory of the target project and write the items to exclude, one per line.
 
 * Lines starting with `#` are ignored as comments.
+* Entries are matched against **file and folder names exactly**, and a match is excluded at any depth. Wildcards (such as `*.log`) and paths (such as `wwwroot/lib`) are not supported yet (planned in [#28](https://github.com/flying-YT/ProjectAnalyzer/issues/28)).
 * **Items excluded by default:** `bin`, `obj`, `.vs`, `.git`, output folders, `.projectanalyzerignore`
 
 **Example `.projectanalyzerignore`:**
@@ -107,6 +152,17 @@ dist
 ### **Recommended Settings by Project Type**
 
 Use the following examples as a starting point based on your project type.
+
+**Folders of design documents (for NotebookLM)**
+
+For folders made up mainly of Excel, Word and PowerPoint design documents and meeting minutes, enable OCR so that text inside images is captured too.
+
+Example:
+```cmd
+ProjectAnalyzer.Cli.exe "C:\docs\project-folder" "C:\docs\output" --enable-ocr --sanitize-html --no-codeblock
+```
+
+---
 
 **Web Frontend (React / Vue / Next.js, etc.)**
 
@@ -133,7 +189,8 @@ ProjectAnalyzer.Cli.exe --sanitize-html --no-codeblock
 bin
 obj
 .vs
-wwwroot/lib
+# intended for wwwroot/lib (every folder named lib is excluded)
+lib
 Migrations
 ```
 
@@ -153,7 +210,8 @@ __pycache__
 .venv
 venv
 .pytest_cache
-*.egg-info
+# wildcards are not supported, so write the folder name as is
+mypackage.egg-info
 dist
 build
 ```
@@ -402,6 +460,15 @@ This tool is built on a simple architecture based on the separation of concerns 
 * `LanguageMapper.cs`: Maps file extensions to language identifiers used in Markdown syntax highlighting.
 * `BinaryFileDetector.cs`: Detects files that cannot be read as text, such as PDFs and images.
 
+## **Release Notes**
+
+See [Releases](https://github.com/flying-YT/ProjectAnalyzer/releases) for the details of each version.
+
+> [!IMPORTANT]
+> **Key changes in v1.4.0**
+> * **The OCR engine has changed.** OCR has moved from Tesseract to the **PP-OCRv6 small** model from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), running on ONNX Runtime. Installing Tesseract on the OS and placing trained data (tessdata) are no longer required; Windows, Linux and macOS all work with the NuGet package alone. Recognition accuracy has also improved substantially for Japanese screenshots, small text and tables.
+> * **The supported .NET versions are now .NET 8 and later.** .NET 6 and .NET 7 are no longer supported (both have reached end of support from Microsoft). To keep using .NET 6 / 7, use v1.3.2 or earlier.
+
 ## **License**
 
 This project is released under the **MIT License**.
@@ -415,3 +482,8 @@ This project is released under the **MIT License**.
 * **RapidOCR** (Apache License 2.0)
 * **ONNX Runtime** (MIT License)
 * **SkiaSharp** (MIT License)
+
+
+---
+
+If this tool helps you, a ⭐ **Star** on GitHub would be a great encouragement. Bug reports and feature requests are welcome in [Issues](https://github.com/flying-YT/ProjectAnalyzer/issues).

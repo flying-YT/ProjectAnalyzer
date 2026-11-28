@@ -7,18 +7,58 @@
 
 📥 **[最新版をダウンロード (Releases)](https://github.com/flying-YT/ProjectAnalyzer/releases/latest)** ｜ 📦 **[NuGet パッケージ](https://www.nuget.org/packages/ProjectAnalyzer.Core)**
 
-> [!IMPORTANT]
-> **v1.4.0 での主な変更点**
-> * **OCRエンジンを変更しました。** Tesseract から、[PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) の **PP-OCRv6 small** モデル（ONNX Runtime で実行）へ移行しました。OS側へのTesseractのインストールや学習データ（tessdata）の配置は不要になり、Windows / Linux / macOS のいずれもNuGetパッケージだけで動作します。日本語の画面キャプチャ・小さい文字・表などの認識精度も大きく向上しています。
-> * **対応する .NET のバージョンを .NET 8 以降に変更しました。** .NET 6 / .NET 7 はサポート対象外となりました（いずれもマイクロソフトのサポートが終了しています）。引き続き .NET 6 / 7 で利用する場合は v1.3.2 以前をご利用ください。
+### **設計書フォルダを、まるごと社内AIへ。**
+
+Excel・Word・PowerPointの設計書、議事録、ソースコードが混在したフォルダを、**NotebookLMなどのAIにそのまま渡せるMarkdown**に変換するツールです。
+資料に貼り付けられた画面キャプチャの文字も、OCRでテキストとして取り込みます。
+
+![設計書フォルダを変換してNotebookLMに読ませ、設計書とソースコードの食い違いを質問した例](https://raw.githubusercontent.com/flying-YT/ProjectAnalyzer/master/docs/images/before-after.png)
+
+*左：変換したデモ用設計書フォルダの構成（Excel・Word・PowerPoint・ソース）／右：NotebookLMが設計書・議事録・ソースコードをまたいで食い違いを指摘している画面*
+
+## **こんな方に向いています**
+
+* 会社で使ってよいAIが **NotebookLM**（あるいはCopilotなど特定のサービス）に限られている
+* 新しいツールのインストールに申請や承認が必要で、気軽に入れられない
+* 引き継いだ案件に、Excel設計書・Word仕様書・議事録・ソースが大量にあり、全体を把握したい
+* AIに渡す前に、**何が渡るのかを自分の目で確認**したい
+
+一方で、Claude Code や Cursor などのAIツールを自由に使え、AIが直接ファイルを読める環境であれば、このツールは不要かもしれません。
+
+## **3ステップで試す**
+
+1. [Releases ページ](https://github.com/flying-YT/ProjectAnalyzer/releases/latest) から zip をダウンロードして展開します（.NETランタイム同梱のため、インストールは不要です）。
+2. 変換したいフォルダを指定して実行します。
+
+   ```cmd
+   ProjectAnalyzer.Cli.exe "C:\資料\備品貸出管理システム" "C:\資料\output" --enable-ocr --sanitize-html --no-codeblock
+   ```
+
+3. 出力された `00_ProjectTree.md` と `01_ProjectContext.md` を NotebookLM のソースに追加し、質問します。
+
+> [!TIP]
+> 上記の3つのオプション（`--enable-ocr --sanitize-html --no-codeblock`）が **NotebookLM向けの推奨設定**です。`--no-codeblock` を付けると、ファイルの内容が1回だけ出力されるため、出力サイズを約半分に抑えられます。
+
+<!-- TODO: デモGIF（docs/images/demo.gif）：コマンド実行 → 出力ファイル → NotebookLMで質問 -->
+
+## **なぜ「変換してから」渡すのか**
+
+ファイルを1つ2つ読ませるだけなら、多くのAIサービスはWordなどのファイルを直接アップロードできます。ただし、たとえば **NotebookLM は Word・PowerPoint・PDF は直接追加できますが、Excel（.xlsx）には対応していません**（2026年11月時点。Googleスプレッドシートへの変換などが必要）。Project Analyzer が役に立つのは、**Excelを含む資料が多いとき**と、**中身を確認してから渡したいとき**です。
+
+| 観点 | ファイルを直接アップロード | Project Analyzer で変換 |
+| --- | --- | --- |
+| ファイル数 | サービスごとのアップロード数・ソース数の上限に当たりやすい | 数百ファイルでも、数個のMarkdownにまとめられる |
+| フォルダ構成 | 失われやすい（どの階層の資料か伝わらない） | ツリーと相対パス付きで保持 |
+| 資料に貼られた画像の文字 | サービスによっては読まれない | OCRでテキスト化して取り込める |
+| 渡す前の確認 | AI側でどう解釈されたか見えない | 出力されたMarkdownを確認し、必要なら修正してから渡せる |
+| 繰り返し利用 | 資料が更新されるたびに手作業でアップロード | 同じコマンドで再生成でき、チームで共有もできる |
+| 実行環境 | — | 単体の実行ファイルで動作し、変換処理はローカルで完結 |
 
 ## **概要**
 
 **Project Analyzer** は、指定されたプロジェクトフォルダ**またはGitHubリポジトリ**の構造と内容を分析し、AI (LLM) のコンテキストとして利用しやすいように、Markdownファイルとして出力する.NET製のコマンドラインツールおよびクラスライブラリです。
 
-主に**Githubのリポジトリ**や**自作のプロジェクトフォルダ**を**NotebookLM**などのAIツールのソースとして使う際に活用できます。
-
-さらに、ソースコードだけでなく**WordやExcel、PowerPointなどのOfficeソフトのファイル読み込みにも対応**しており、仕様書や設計データも含めたプロジェクト全体のコンテキストをAIに提供することが可能です。
+ソースコードだけでなく**Word・Excel・PowerPointの読み込みに対応**しており、仕様書や設計データも含めたプロジェクト全体のコンテキストをAIに提供できます。CLIとして単体で使えるほか、NuGetパッケージ（ProjectAnalyzer.Core）として自作のアプリケーションに組み込むこともできます。
 
 ## **活用例**
 
@@ -46,6 +86,10 @@
 * **.NET ランタイム または SDK** (**バージョン 8.0 以降**。v1.4.0 から .NET 6 / 7 はサポート対象外です / 開発やソースコードからの実行にはSDKが必要です)
 
 ### 📷 OCR機能（--enable-ocr）について
+
+![Excelに貼られた画面イメージの文字が、OCRでテキストとして取り込まれている例](https://raw.githubusercontent.com/flying-YT/ProjectAnalyzer/master/docs/images/ocr-comparison.png)
+
+*右：Excelの画面設計書に貼られた画像／左：変換後のMarkdown。画像の中のエラーメッセージまでテキストとして取り込まれています。*
 
 v1.4.0 から、画像内の文字抽出には [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) の **PP-OCRv6 small** モデル（ONNX形式、約31MB）を [ONNX Runtime](https://onnxruntime.ai/) 上で実行します（.NETからの呼び出しには [RapidOcrNet](https://github.com/BobLd/RapidOcrNet) を使用）。日本語・英語を含む多言語を1つのモデルで認識します。
 
@@ -86,6 +130,7 @@ zipを展開し、中の `ProjectAnalyzer.Cli.exe`（Linuxでは `ProjectAnalyze
 分析したくないファイルやフォルダがある場合は、分析対象プロジェクトのルートディレクトリに .projectanalyzerignore ファイルを作成し、除外対象を1行に1つずつ記述します。
 
 * \# で始まる行はコメントとして無視されます。  
+* 除外の判定は**ファイル名・フォルダ名の完全一致**で行われ、どの階層にあっても一致したものが除外されます。ワイルドカード（`*.log` など）やパス指定（`wwwroot/lib` など）には現在対応していません（[#28](https://github.com/flying-YT/ProjectAnalyzer/issues/28) で対応予定）。  
 * **デフォルトで除外される主な項目:** bin, obj, .vs, .git, 出力フォルダ, .projectanalyzerignore
 
 **.projectanalyzerignore の記述例:**
@@ -107,6 +152,17 @@ dist
 ### **開発環境別のおすすめ設定**
 
 プロジェクトの種類に合わせて、以下の設定例を参考にしてください。
+
+**設計書・ドキュメント中心のフォルダ（NotebookLM向け）**
+
+Excel・Word・PowerPointの設計書や議事録が中心のフォルダでは、画像内の文字も取り込めるよう OCR を有効にします。
+
+実行例:
+```cmd
+ProjectAnalyzer.Cli.exe "C:\資料\案件フォルダ" "C:\資料\output" --enable-ocr --sanitize-html --no-codeblock
+```
+
+---
 
 **Webフロントエンド（React / Vue / Next.js など）**
 
@@ -133,7 +189,8 @@ ProjectAnalyzer.Cli.exe --sanitize-html --no-codeblock
 bin
 obj
 .vs
-wwwroot/lib
+# wwwroot/lib を想定（同名の lib フォルダはすべて除外されます）
+lib
 Migrations
 ```
 
@@ -153,7 +210,8 @@ __pycache__
 .venv
 venv
 .pytest_cache
-*.egg-info
+# *.egg-info はワイルドカード非対応のため、フォルダ名をそのまま書く
+mypackage.egg-info
 dist
 build
 ```
@@ -402,6 +460,15 @@ foreach (var context in result.ProjectContexts)
 * LanguageMapper.cs: ファイルの拡張子を、Markdownのシンタックスハイライトで使われる言語識別子にマッピングします。
 * BinaryFileDetector.cs: PDFや画像など、テキストとして読み込めないファイルを判定します。
 
+## **更新情報**
+
+各バージョンの詳細は [Releases](https://github.com/flying-YT/ProjectAnalyzer/releases) を参照してください。
+
+> [!IMPORTANT]
+> **v1.4.0 での主な変更点**
+> * **OCRエンジンを変更しました。** Tesseract から、[PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) の **PP-OCRv6 small** モデル（ONNX Runtime で実行）へ移行しました。OS側へのTesseractのインストールや学習データ（tessdata）の配置は不要になり、Windows / Linux / macOS のいずれもNuGetパッケージだけで動作します。日本語の画面キャプチャ・小さい文字・表などの認識精度も大きく向上しています。
+> * **対応する .NET のバージョンを .NET 8 以降に変更しました。** .NET 6 / .NET 7 はサポート対象外となりました（いずれもマイクロソフトのサポートが終了しています）。引き続き .NET 6 / 7 で利用する場合は v1.3.2 以前をご利用ください。
+
 ## **ライセンス**
 
 このプロジェクトは **MITライセンス** の下で公開されています。
@@ -415,3 +482,7 @@ foreach (var context in result.ProjectContexts)
 * **[RapidOCR](https://github.com/RapidAI/RapidOCR)** (Apache License 2.0)
 * **[ONNX Runtime](https://github.com/microsoft/onnxruntime)** (MIT License)
 * **[SkiaSharp](https://github.com/mono/SkiaSharp)** (MIT License)
+
+---
+
+このツールが役に立ったら、GitHub の ⭐ **Star** で応援していただけると励みになります。不具合の報告や機能の要望は [Issues](https://github.com/flying-YT/ProjectAnalyzer/issues) からお気軽にどうぞ。
