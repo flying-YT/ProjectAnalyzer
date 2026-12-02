@@ -130,7 +130,13 @@ zipを展開し、中の `ProjectAnalyzer.Cli.exe`（Linuxでは `ProjectAnalyze
 分析したくないファイルやフォルダがある場合は、分析対象プロジェクトのルートディレクトリに .projectanalyzerignore ファイルを作成し、除外対象を1行に1つずつ記述します。
 
 * \# で始まる行はコメントとして無視されます。  
-* 除外の判定は**ファイル名・フォルダ名の完全一致**で行われ、どの階層にあっても一致したものが除外されます。ワイルドカード（`*.log` など）やパス指定（`wwwroot/lib` など）には現在対応していません（[#28](https://github.com/flying-YT/ProjectAnalyzer/issues/28) で対応予定）。  
+* `.gitignore` に近い書き方ができます。大文字・小文字は区別しません。  
+  * `node_modules` や `*.log` のように `/` を含まない指定は、**どの階層にあっても**名前が一致したものを除外します。  
+  * `wwwroot/lib` のように `/` を含む指定は、**解析対象フォルダからの相対パス**として扱います（`src/lib` などほかの場所の `lib` は除外されません）。先頭の `/` でルート直下に限定できます（例: `/docs`）。  
+  * 末尾に `/` を付けるとフォルダだけに一致します（例: `build/`）。  
+  * `*` は任意の文字列、`?` は任意の1文字に一致します（どちらもフォルダの区切りはまたぎません）。`**` は任意の階層に一致します（例: `**/temp`、`logs/**`）。  
+  * 先頭に `!` を付けると、それより前の行で除外したものを対象に戻せます（最後に一致した行が優先されます）。ただし、フォルダごと除外したものの中身は戻せないため、その場合は `old/*` のように「フォルダの中身」を除外してください。  
+  * 区切り文字は `\` でも書けます。名前が `!` や `#` で始まるものは `\!`、`\#` と書きます。`[ ]` はワイルドカードではなく文字として扱います。  
 * **デフォルトで除外される主な項目:** bin, obj, .vs, .git, 出力フォルダ, .projectanalyzerignore
 
 **.projectanalyzerignore の記述例:**
@@ -147,6 +153,17 @@ packages
 
 # Build output
 dist
+
+# Logs and Office lock files (~$設計書.xlsx など)
+*.log
+~$*
+
+# Exclude a specific path only
+wwwroot/lib
+
+# Exclude old Excel files but keep the latest one
+*.xlsx
+!設計書_最新.xlsx
 ```
 
 ### **開発環境別のおすすめ設定**
@@ -156,6 +173,15 @@ dist
 **設計書・ドキュメント中心のフォルダ（NotebookLM向け）**
 
 Excel・Word・PowerPointの設計書や議事録が中心のフォルダでは、画像内の文字も取り込めるよう OCR を有効にします。
+ファイルを開いている間に作られるロックファイル（`~$設計書.xlsx` など）も除外しておくと安心です。
+
+```text
+# Office のロックファイル
+~$*
+# 旧版フォルダの中身は除外し、変更履歴だけ残す
+old/*
+!old/変更履歴.docx
+```
 
 実行例:
 ```cmd
@@ -189,8 +215,7 @@ ProjectAnalyzer.Cli.exe --sanitize-html --no-codeblock
 bin
 obj
 .vs
-# wwwroot/lib を想定（同名の lib フォルダはすべて除外されます）
-lib
+wwwroot/lib
 Migrations
 ```
 
@@ -210,8 +235,7 @@ __pycache__
 .venv
 venv
 .pytest_cache
-# *.egg-info はワイルドカード非対応のため、フォルダ名をそのまま書く
-mypackage.egg-info
+*.egg-info
 dist
 build
 ```
@@ -455,6 +479,7 @@ foreach (var context in result.ProjectContexts)
 * AnalyzerResult.cs: 分析結果（ツリーテキストやコンテキストテキストのリスト）を保持するクラスです。  
 * AnalyzerSettings.cs: 分析対象のパス情報、除外リスト、出力制御フラグなどの設定を保持します。  
 * SettingsLoader.cs: .projectanalyzerignore ファイルを読み込み、デフォルト設定とマージして設定オブジェクトを生成します。  
+* IgnoreMatcher.cs: .projectanalyzerignore の除外パターン（ワイルドカード・パス指定・否定パターン）を照合します。  
 * TreeGenerator.cs: 00\_ProjectTree.md 用のフォルダ構成ツリーを生成します。  
 * FileContentGenerator.cs: 全てのファイルの内容を読み込み、01\_ProjectContext.md 用のコンテンツを生成します。  
 * LanguageMapper.cs: ファイルの拡張子を、Markdownのシンタックスハイライトで使われる言語識別子にマッピングします。
