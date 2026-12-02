@@ -53,14 +53,24 @@ public class TreeGenerator
     /// <param name="directory">処理対象のディレクトリ。/ The directory to process.</param>
     /// <param name="indent">現在のインデント文字列。/ The current indentation string.</param>
     /// <param name="sb">ツリー文字列を構築するための StringBuilder。/ The StringBuilder to build the tree string.</param>
+    /// <summary>
+    /// 指定されたパスが除外対象かどうかを、解析対象フォルダからの相対パスで判定します。
+    /// Determines whether the given path is ignored, using its path relative to the analyzed folder.
+    /// </summary>
+    private bool IsIgnored(string fullPath, bool isDirectory)
+    {
+        string relativePath = Path.GetRelativePath(_settings.ProjectPath, fullPath);
+        return _settings.IgnoreMatcher.IsIgnored(relativePath, isDirectory);
+    }
+
     private void GenerateRecursive(DirectoryInfo directory, string indent, StringBuilder sb)
     {
         var subDirectories = directory.GetDirectories()
-                                      .Where(d => !_settings.IgnoreList.Contains(d.Name))
+                                      .Where(d => !IsIgnored(d.FullName, isDirectory: true))
                                       .OrderBy(d => d.Name)
                                       .ToList();
         var files = directory.GetFiles()
-                             .Where(f => !_settings.IgnoreList.Contains(f.Name))
+                             .Where(f => !IsIgnored(f.FullName, isDirectory: false))
                              .OrderBy(f => f.Name)
                              .ToList();
 

@@ -136,29 +136,39 @@ public static class SettingsLoader
 
         // --- 以下は既存のロジック ---
         // --- The following is the existing logic ---
-        var ignoreList = new HashSet<string>
+        // 除外パターンは記述順に意味がある（否定パターン ! は、それより前の行で除外したものを戻す）ため、リストで保持する。
+        // 既定の除外を先頭に置くことで、利用者が ! で対象に戻すこともできる。
+        // Ignore patterns are kept in a list because order matters (a ! pattern re-includes what earlier lines excluded).
+        // The defaults come first, so users can bring them back with !.
+        var ignorePatterns = new List<string>
         {
             "bin", "obj", ".vs", ".git"
         };
-        
+
         if (!string.IsNullOrWhiteSpace(outputPath))
         {
-            ignoreList.Add(Path.GetFileName(Path.GetFullPath(outputPath)));
+            string outputName = Path.GetFileName(Path.GetFullPath(outputPath));
+            // 出力フォルダ名が ! で始まる場合に否定パターンと解釈されないようエスケープする
+            // Escape an output folder name starting with ! so it is not read as a negation pattern.
+            ignorePatterns.Add(outputName.StartsWith('!') ? @"\" + outputName : outputName);
         }
-        ignoreList.Add(IgnoreFileName);
+        ignorePatterns.Add(IgnoreFileName);
 
         string ignoreFilePath = Path.Combine(Path.GetFullPath(targetPath), IgnoreFileName);
         if (File.Exists(ignoreFilePath))
         {
             foreach (var line in File.ReadAllLines(ignoreFilePath))
             {
-                if (!string.IsNullOrWhiteSpace(line) && !line.StartsWith("#"))
+                // 行頭に空白があるコメント行も読み飛ばせるよう、Trim してから判定する
+                // Trim before checking, so comment lines with leading spaces are skipped too.
+                string pattern = line.Trim();
+                if (pattern.Length > 0 && !pattern.StartsWith('#'))
                 {
-                    ignoreList.Add(line.Trim());
+                    ignorePatterns.Add(pattern);
                 }
             }
         }
 
-        return new AnalyzerSettings(targetPath, outputPath, ignoreList, outputToFile, omitCodeBlockTicks, outputPerFile, tempCloneDir, sanitizeHtmlTags, removeIndent, enableOcr, maxOutputSize);
+        return new AnalyzerSettings(targetPath, outputPath, ignorePatterns, outputToFile, omitCodeBlockTicks, outputPerFile, tempCloneDir, sanitizeHtmlTags, removeIndent, enableOcr, maxOutputSize);
     }
 }
