@@ -130,7 +130,13 @@ To integrate it into your own project, add `ProjectAnalyzer.Core` via NuGet or o
 If there are files or folders you do not want to analyze, create a `.projectanalyzerignore` file in the root directory of the target project and write the items to exclude, one per line.
 
 * Lines starting with `#` are ignored as comments.
-* Entries are matched against **file and folder names exactly**, and a match is excluded at any depth. Wildcards (such as `*.log`) and paths (such as `wwwroot/lib`) are not supported yet (planned in [#28](https://github.com/flying-YT/ProjectAnalyzer/issues/28)).
+* The syntax is close to `.gitignore`. Matching is case-insensitive.
+  * An entry without `/`, such as `node_modules` or `*.log`, excludes any file or folder with a matching name **at any depth**.
+  * An entry with `/`, such as `wwwroot/lib`, is treated as a **path relative to the analyzed folder** (a `lib` folder elsewhere, such as `src/lib`, is not excluded). A leading `/` limits it to the top level (e.g. `/docs`).
+  * A trailing `/` matches folders only (e.g. `build/`).
+  * `*` matches any characters and `?` matches any single character (neither crosses a folder separator). `**` matches any number of folders (e.g. `**/temp`, `logs/**`).
+  * A leading `!` brings back what an earlier line excluded (the last matching line wins). The contents of a folder excluded as a whole cannot be brought back, so exclude the folder's contents instead, as in `old/*`.
+  * `\` can be used as a separator too. Write names starting with `!` or `#` as `\!` and `\#`. `[ ]` are treated as literal characters, not wildcards.
 * **Items excluded by default:** `bin`, `obj`, `.vs`, `.git`, output folders, `.projectanalyzerignore`
 
 **Example `.projectanalyzerignore`:**
@@ -147,6 +153,17 @@ packages
 
 # Build output
 dist
+
+# Logs and Office lock files (e.g. ~$design.xlsx)
+*.log
+~$*
+
+# Exclude a specific path only
+wwwroot/lib
+
+# Exclude old Excel files but keep the latest one
+*.xlsx
+!design_latest.xlsx
 ```
 
 ### **Recommended Settings by Project Type**
@@ -156,6 +173,15 @@ Use the following examples as a starting point based on your project type.
 **Folders of design documents (for NotebookLM)**
 
 For folders made up mainly of Excel, Word and PowerPoint design documents and meeting minutes, enable OCR so that text inside images is captured too.
+It is also a good idea to exclude the lock files Office creates while a file is open (such as `~$design.xlsx`).
+
+```text
+# Office lock files
+~$*
+# Exclude the contents of the old-versions folder, but keep the change history
+old/*
+!old/change_history.docx
+```
 
 Example:
 ```cmd
@@ -189,8 +215,7 @@ ProjectAnalyzer.Cli.exe --sanitize-html --no-codeblock
 bin
 obj
 .vs
-# intended for wwwroot/lib (every folder named lib is excluded)
-lib
+wwwroot/lib
 Migrations
 ```
 
@@ -210,8 +235,7 @@ __pycache__
 .venv
 venv
 .pytest_cache
-# wildcards are not supported, so write the folder name as is
-mypackage.egg-info
+*.egg-info
 dist
 build
 ```
@@ -455,6 +479,7 @@ This tool is built on a simple architecture based on the separation of concerns 
 * `AnalyzerResult.cs`: A class that holds the analysis results (tree text and context text list).
 * `AnalyzerSettings.cs`: Holds settings such as target path information, exclusion lists, and output control flags.
 * `SettingsLoader.cs`: Reads the `.projectanalyzerignore` file, merges it with default settings, and generates the settings object.
+* `IgnoreMatcher.cs`: Matches the ignore patterns of `.projectanalyzerignore` (wildcards, paths and negation).
 * `TreeGenerator.cs`: Generates the folder structure tree for `00_ProjectTree.md`.
 * `FileContentGenerator.cs`: Reads the contents of all files and generates the content for `01_ProjectContext.md`.
 * `LanguageMapper.cs`: Maps file extensions to language identifiers used in Markdown syntax highlighting.

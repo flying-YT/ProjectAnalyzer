@@ -135,7 +135,7 @@ public class FileContentGenerator
 
         foreach (var file in Directory.GetFiles(path).OrderBy(f => f))
         {
-            if (_settings.IgnoreList.Contains(Path.GetFileName(file))) continue;
+            if (_settings.IgnoreMatcher.IsIgnored(Path.GetRelativePath(_settings.ProjectPath, file), isDirectory: false)) continue;
 
             // リンクの実体は対象フォルダの外にありうるため、内容の読み取り対象にはしない。
             // 存在自体はフォルダツリー(00_ProjectTree.md)に注記付きで残る。
@@ -148,7 +148,7 @@ public class FileContentGenerator
 
         foreach (var dir in Directory.GetDirectories(path).OrderBy(d => d))
         {
-            if (_settings.IgnoreList.Contains(Path.GetFileName(dir))) continue;
+            if (_settings.IgnoreMatcher.IsIgnored(Path.GetRelativePath(_settings.ProjectPath, dir), isDirectory: true)) continue;
 
             // ディレクトリのリンクを辿ると、対象フォルダ外まで走査してしまうほか、
             // ループするリンクでは走査が終わらなくなる。
