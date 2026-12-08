@@ -140,9 +140,11 @@ public static class SettingsLoader
         // 既定の除外を先頭に置くことで、利用者が ! で対象に戻すこともできる。
         // Ignore patterns are kept in a list because order matters (a ! pattern re-includes what earlier lines excluded).
         // The defaults come first, so users can bring them back with !.
+        // OneNote_RecycleBin は OneNote のノートブックフォルダ内にある、削除済みページの置き場所。
+        // OneNote_RecycleBin is where a OneNote notebook folder keeps its deleted pages.
         var ignorePatterns = new List<string>
         {
-            "bin", "obj", ".vs", ".git"
+            "bin", "obj", ".vs", ".git", "OneNote_RecycleBin"
         };
 
         if (!string.IsNullOrWhiteSpace(outputPath))
