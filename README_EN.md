@@ -58,7 +58,7 @@ If you only need the AI to read one or two files, most AI services let you uploa
 
 **Project Analyzer** is a .NET-based command-line tool and class library that analyzes the structure and content of a specified project folder **or GitHub repository** and outputs it as a Markdown file, making it easily consumable as context for AI (LLMs).
 
-Besides source code, it **reads Word, Excel and PowerPoint files**, so you can give the AI the context of the entire project, including specifications and design documents. It runs standalone as a CLI, and it can also be embedded in your own application as a NuGet package (ProjectAnalyzer.Core).
+Besides source code, it **reads Word, Excel, PowerPoint and OneNote files**, so you can give the AI the context of the entire project, including specifications and design documents. It runs standalone as a CLI, and it can also be embedded in your own application as a NuGet package (ProjectAnalyzer.Core).
 
 ## **Example Usage**
 
@@ -71,7 +71,7 @@ The source code of a web application built with this library is publicly availab
 * **🐙 Direct GitHub Repository Analysis:** Simply specify a GitHub repository URL, and it will automatically clone it to a temporary folder and run the analysis. This saves you the trouble of manually running `git clone` and allows you to quickly contextualize remote repositories.
 * **📁 Folder Tree Generation:** Outputs the hierarchical structure of the project's folders and files in a tree format to `00_ProjectTree.md`.
 * **📄 Integrated Context Generation:** Aggregates the contents of all source files in the project into a single Markdown file (`01_ProjectContext.md`) with syntax highlighting and folding capabilities. For large projects, it automatically splits the output into multiple files.
-* **⚙️ Flexible Exclusion Settings:** You can easily specify files or folders to exclude from the analysis using a `.projectanalyzerignore` file. Common folders like `bin`, `obj`, and `.git` are excluded by default.
+* **⚙️ Flexible Exclusion Settings:** You can easily specify files or folders to exclude from the analysis using a `.projectanalyzerignore` file. Common folders like `bin`, `obj`, and `.git`, as well as the OneNote recycle bin (`OneNote_RecycleBin`), are excluded by default.
 * **💻 Flexible Usage (CLI / DLL):** It can be run standalone as a CLI tool (EXE file), or you can integrate the core logic (`ProjectAnalyzer.Core`) into your own projects as a DLL or NuGet package.
 * **🧠 In-Memory Result Retrieval (When using DLL):** You can directly receive the analyzed text data in memory without writing to a file. It also provides an option to omit Markdown code block backticks (\`\`\`), making integration with other systems easy.
 * **🛡️ HTML Sanitization for NotebookLM:** By specifying the `--sanitize-html` option, HTML tags (e.g., `<details>`, `<div>`) included in the output are converted to a harmless format (full-width characters like `＜details＞`) to prevent AI from misinterpreting the code.
@@ -79,7 +79,8 @@ The source code of a web application built with this library is publicly availab
 * **📎 Automatic Skipping and Copying of Unsupported Files:** Files that cannot be read as text, such as PDFs and images, are automatically excluded from content extraction so that mojibake never leaks into the output. The originals are copied into the `02_SkippedFiles/` folder of the output, preserving the original directory structure, so a PDF can be uploaded to an AI tool directly.
 * **🔗 Symbolic Links Are Not Followed:** Symbolic links (including Windows junctions) are excluded from content extraction. A link pointing outside the analyzed folder never leaks its target into the output, and a link that loops never makes the traversal hang. The link itself is still listed in the folder tree, annotated with `[symbolic link, not followed]`.
 * **📊 Structure-Preserving Word Tables:** Word tables are extracted as Markdown tables, including tables placed inside text boxes and shapes. A nested table (a table within a table), which Markdown cannot express, is emitted as a standalone table right after the outer one with a reference left in the cell, so the row and column relationships are never lost.
-* **✂️ Section-Aware Splitting by Size:** To fit the upload limits of tools such as NotebookLM, the output Markdown is split to stay within the threshold given by `--max-size`. Splitting happens only at section boundaries — Excel sheets, PowerPoint slides and Word headings — so content is never cut off mid-section. Each split file repeats the file name and relative path as a shared header.
+* **📓 OneNote Notebooks:** Reads OneNote section files (.one) and notebook exports (.onepkg), emitting each page under a `### Section > Page` heading. Tables, lists and in-page headings are preserved, and images carry the OCR text OneNote itself stored. No OneNote installation is needed, and it runs on Windows, Linux and macOS.
+* **✂️ Section-Aware Splitting by Size:** To fit the upload limits of tools such as NotebookLM, the output Markdown is split to stay within the threshold given by `--max-size`. Splitting happens only at section boundaries — Excel sheets, PowerPoint slides, Word headings and OneNote pages — so content is never cut off mid-section. Each split file repeats the file name and relative path as a shared header.
 
 ## **Requirements**
 
@@ -137,7 +138,7 @@ If there are files or folders you do not want to analyze, create a `.projectanal
   * `*` matches any characters and `?` matches any single character (neither crosses a folder separator). `**` matches any number of folders (e.g. `**/temp`, `logs/**`).
   * A leading `!` brings back what an earlier line excluded (the last matching line wins). The contents of a folder excluded as a whole cannot be brought back, so exclude the folder's contents instead, as in `old/*`.
   * `\` can be used as a separator too. Write names starting with `!` or `#` as `\!` and `\#`. `[ ]` are treated as literal characters, not wildcards.
-* **Items excluded by default:** `bin`, `obj`, `.vs`, `.git`, output folders, `.projectanalyzerignore`
+* **Items excluded by default:** `bin`, `obj`, `.vs`, `.git`, `OneNote_RecycleBin`, output folders, `.projectanalyzerignore`
 
 **Example `.projectanalyzerignore`:**
 
@@ -275,7 +276,7 @@ If no arguments are provided, the current directory will be analyzed, and the re
 * `--sanitize-html`: Replaces tags like `<details>` with `＜details＞` to prevent HTML tags in the code from malfunctioning in tools like NotebookLM. Syntax in source code like `if (a < b)` is not affected.
 * `--remove-indent`: Removes all leading indentation (spaces or tabs). Used to prevent misinterpretation of Markdown code blocks due to indentation (*Note: Be careful as this may break the structure of languages where indentation is meaningful, like Python*).
 * `--per-file`: Outputs individual Markdown files for each analyzed file.
-* `--enable-ocr`: Enables text extraction from images within Office files using OCR.
+* `--enable-ocr`: Enables text extraction from images within Office files using OCR. For OneNote images, the OCR text OneNote itself stored is used regardless of this option; this option runs OCR only on images without it.
 * `--max-size <MB>`: Sets the size threshold per output Markdown file, in MB (default: `4`). Both `--max-size 8` and `--max-size=8` are accepted. See "Splitting by size" below.
 
 ### **How Word tables are extracted**
@@ -306,6 +307,48 @@ A **nested table** (a table within a table) cannot be expressed in Markdown tabl
 
 > **Note:** Tables placed in headers and footers are not extracted at this time.
 
+### **Reading OneNote Files**
+
+OneNote files are read with [OfficeIMO.OneNote](https://github.com/EvotecIT/OfficeIMO). Neither a OneNote installation nor a Microsoft account sign-in is required.
+
+| File | Content | Handling |
+| --- | --- | --- |
+| `.one` | One section (multiple pages) | Read |
+| `.onepkg` | An export of a whole notebook | Read |
+| `.onetoc2` | The notebook table of contents (no content) | Content is not extracted |
+
+* **Each page is emitted as its own section.** The heading is always `###`, with the hierarchy joined by ` > `. A subpage is joined to its parent page title.
+  * `.one`: `### Section > Page > Subpage` (the section name is the file name, as in OneNote itself)
+  * `.onepkg`: `### Section group > Section > Page`
+* **Only what the file itself contains is used.** The notebook name is recorded in neither `.one` nor `.onepkg`, so it is not part of the heading (the file name appears in the `##` heading).
+* **In-page headings are shifted below the page heading.** Heading 1 becomes `####`, heading 2 `#####`, and heading 3 and beyond `######`. In-page headings do not split the output.
+* **Bulleted and numbered lists, tables, links and formatting such as bold are converted to Markdown.** Nested bullets are expressed with indentation.
+* **Images are emitted in the `--- Embedded Image N ---` format.** The OCR text OneNote itself stored is used when present; otherwise OCR runs when `--enable-ocr` is given. Images inside tables appear as `[Image: OCR text]`.
+* **Embedded files are shown by name only, as `[Attached File: file name]`.** Their content is not extracted.
+* **Deleted pages (the OneNote_RecycleBin folder and the recycle bin inside a `.onepkg`), conflict copies left by sync, and page version history are not emitted.**
+* **Password-protected sections cannot be read.** A `.one` file is skipped with a warning; in a `.onepkg`, only that section is skipped.
+
+**Example output:**
+
+```text
+## Minutes.one
+
+### Minutes > Weekly sync 12/1
+
+#### Decisions
+
+- Release date fixed on 12/20
+  - Announcement on 12/15
+
+### Minutes > Weekly sync 12/1 > Action items
+
+| Owner | Task |
+| --- | --- |
+| Tanaka | Update the runbook |
+```
+
+> **Getting OneNote files:** Modern OneNote stores notebooks in OneDrive or SharePoint by default, so you may have no `.one` files at hand. Export the notebook in `.onepkg` format from OneNote via File → Export. For notebooks the desktop OneNote stores on your PC, point the tool at that folder and the `.one` files are read as they are.
+
 ### **Handling of unsupported files**
 
 Files that cannot be read as text, such as PDFs and images, would leak mojibake into the output and pollute the context handed to the AI.
@@ -314,7 +357,7 @@ Such files are therefore **automatically excluded from content extraction**, and
 | Type | Behavior |
 | --- | --- |
 | Source code and text | Content is extracted as before |
-| Word (.docx / .docm), Excel (.xlsx / .xlsm / .xls), PowerPoint (.pptx) | Content is extracted by the dedicated readers |
+| Word (.docx / .docm), Excel (.xlsx / .xlsm / .xls), PowerPoint (.pptx), OneNote (.one / .onepkg) | Content is extracted by the dedicated readers |
 | Anything else (PDF, images, archives, executables, ...) | Content is not extracted; the original is copied to `02_SkippedFiles/` |
 
 * **Originals are copied into the `02_SkippedFiles/` folder, preserving the original directory structure.** Files sharing a name in different folders never collide, and they never mix with the generated Markdown.
@@ -340,6 +383,7 @@ A file is split only when **both** of the following hold.
 | --- | --- |
 | Excel (.xlsx / .xlsm / .xls) | Sheet |
 | PowerPoint (.pptx) | Slide |
+| OneNote (.one / .onepkg) | Page |
 | Word (.docx / .docm) | Top-level heading (H1) |
 | Word (without heading styles), text and source code | Never split |
 
@@ -482,6 +526,7 @@ This tool is built on a simple architecture based on the separation of concerns 
 * `IgnoreMatcher.cs`: Matches the ignore patterns of `.projectanalyzerignore` (wildcards, paths and negation).
 * `TreeGenerator.cs`: Generates the folder structure tree for `00_ProjectTree.md`.
 * `FileContentGenerator.cs`: Reads the contents of all files and generates the content for `01_ProjectContext.md`.
+* `FileContentGenerator.OneNote.cs`: Converts OneNote files (.one / .onepkg) to Markdown, one section per page.
 * `LanguageMapper.cs`: Maps file extensions to language identifiers used in Markdown syntax highlighting.
 * `BinaryFileDetector.cs`: Detects files that cannot be read as text, such as PDFs and images.
 
@@ -502,6 +547,7 @@ This project is released under the **MIT License**.
 
 * **ExcelDataReader** (MIT License)
 * **DocumentFormat.OpenXml** (MIT License)
+* **OfficeIMO** (MIT License) — OfficeIMO.OneNote / OfficeIMO.OneNote.Markdown
 * **PaddleOCR / PP-OCRv6** (Apache License 2.0) *The OCR model is redistributed in the NuGet package
 * **RapidOcrNet** (Apache License 2.0)
 * **RapidOCR** (Apache License 2.0)
