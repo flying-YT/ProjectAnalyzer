@@ -110,6 +110,8 @@ public partial class FileContentGenerator
     /// attribute (0x80). The library rejects non-ASCII names lacking it as being in an unknown encoding, so the
     /// attribute is added to names that decode as valid UTF-8. The Cabinet file list carries no checksum, so the
     /// archive stays consistent.
+    /// ライブラリ側で対応されたら、この処理は不要になる（https://github.com/EvotecIT/OfficeIMO/issues/4384）。
+    /// Once the library handles this, the workaround can be removed (https://github.com/EvotecIT/OfficeIMO/issues/4384).
     /// </summary>
     /// <param name="filePath">.onepkg のパス / The path of the .onepkg file.</param>
     /// <returns>属性を補ったバイト列 / The bytes with the attribute added.</returns>
