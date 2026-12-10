@@ -322,7 +322,7 @@ OneNote files are read with [OfficeIMO.OneNote](https://github.com/EvotecIT/Offi
   * `.onepkg`: `### Section group > Section > Page`
 * **Only what the file itself contains is used.** The notebook name is recorded in neither `.one` nor `.onepkg`, so it is not part of the heading (the file name appears in the `##` heading).
 * **In-page headings are shifted below the page heading.** Heading 1 becomes `####`, heading 2 `#####`, and heading 3 and beyond `######`. In-page headings do not split the output.
-* **Bulleted and numbered lists, tables, links and formatting such as bold are converted to Markdown.** Nested bullets are expressed with indentation.
+* **Bulleted and numbered lists, tables, links and formatting such as bold are converted to Markdown.** Nested bullets are expressed with indentation. OneNote tables have no distinct header row, so the first row of a table is emitted as the header.
 * **Images are emitted in the `--- Embedded Image N ---` format.** The OCR text OneNote itself stored is used when present; otherwise OCR runs when `--enable-ocr` is given. Images inside tables appear as `[Image: OCR text]`.
 * **Embedded files are shown by name only, as `[Attached File: file name]`.** Their content is not extracted.
 * **Deleted pages (the OneNote_RecycleBin folder and the recycle bin inside a `.onepkg`), conflict copies left by sync, and page version history are not emitted.**

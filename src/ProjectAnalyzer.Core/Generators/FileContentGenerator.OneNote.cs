@@ -458,8 +458,68 @@ public partial class FileContentGenerator
             return alt.Length > 0 ? $"[Image: {alt}]" : "[Image]";
         });
 
+        if (element is OneNoteTable) text = PromoteFirstTableRowToHeader(text);
+
         if (text.Length > 0) blocks.Add(new OneNoteBlock(text, false));
     }
+
+    /// <summary>
+    /// OneNoteの表には見出し行の区別が無いため、ライブラリは "| Column 1 | Column 2 |" という仮の見出し行を付けます。
+    /// この仮の見出し行を取り除き、表の1行目を見出し行にします。1行しか無い表は、その行だけの表になります。
+    /// OneNote tables have no header row, so the library adds a placeholder "| Column 1 | Column 2 |" header.
+    /// This removes the placeholder and makes the table's first row the header. A single-row table becomes
+    /// a table consisting of that row alone.
+    /// </summary>
+    /// <param name="markdown">ライブラリが出力した表のMarkdown / The table Markdown emitted by the library.</param>
+    /// <returns>1行目を見出し行にした表のMarkdown / The table Markdown with its first row as the header.</returns>
+    private static string PromoteFirstTableRowToHeader(string markdown)
+    {
+        var lines = markdown.Replace("\r\n", "\n").Split('\n').ToList();
+        var result = new List<string>(lines.Count);
+
+        for (int i = 0; i < lines.Count; i++)
+        {
+            bool isPlaceholderHeader = i + 1 < lines.Count
+                && PlaceholderTableHeaderRegex.IsMatch(lines[i])
+                && TableSeparatorRegex.IsMatch(lines[i + 1]);
+
+            if (!isPlaceholderHeader)
+            {
+                result.Add(lines[i]);
+                continue;
+            }
+
+            string separator = lines[i + 1];
+            if (i + 2 < lines.Count && lines[i + 2].StartsWith('|'))
+            {
+                // 1行目のデータ行を見出し行に繰り上げ、その直後に区切り行を置く
+                // Promote the first data row to the header and place the separator right after it.
+                result.Add(lines[i + 2]);
+                result.Add(separator);
+                i += 2;
+            }
+            else
+            {
+                // データ行の無い表は、仮の見出し行ごと出力しない
+                // A table with no data rows is dropped together with its placeholder header.
+                i += 1;
+            }
+        }
+
+        return string.Join("\n", result).Trim();
+    }
+
+    /// <summary>
+    /// ライブラリが付ける仮の見出し行 "| Column 1 | Column 2 |" に一致する正規表現です。
+    /// Matches the placeholder header row "| Column 1 | Column 2 |" added by the library.
+    /// </summary>
+    private static readonly Regex PlaceholderTableHeaderRegex = new Regex(@"^\|(\s*Column \d+\s*\|)+$");
+
+    /// <summary>
+    /// Markdownの表の区切り行 "| --- | --- |" に一致する正規表現です。
+    /// Matches a Markdown table separator row, "| --- | --- |".
+    /// </summary>
+    private static readonly Regex TableSeparatorRegex = new Regex(@"^\|(\s*:?-{3,}:?\s*\|)+$");
 
     /// <summary>
     /// リンク先が空の画像記法 "![代替テキスト]()" に一致する正規表現です。

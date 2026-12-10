@@ -102,6 +102,27 @@ public class OneNoteFileContentGeneratorTests : IDisposable
     }
 
     [Fact]
+    public void Generate_UsesFirstTableRowAsHeader_WithoutPlaceholderColumns()
+    {
+        // Arrange: 見出し行の区別が無いOneNoteの表を持つセクションを作成する
+        // Create a section with a OneNote table, which has no distinct header row.
+        var table = new OneNoteTable();
+        table.Rows.Add(Row("", "12/1", "12/2"));
+        table.Rows.Add(Row("飛田", "〇", "×"));
+        table.Rows.Add(Row("田中", "〇", "〇"));
+        var sectionPath = Path.Combine(_tempDir, "出欠.one");
+        CreateSection(sectionPath, Page("出欠表", 0, table));
+
+        // Act
+        var content = GenerateContent();
+
+        // Assert: 仮の見出し行 "Column 1" は出力されず、表の1行目が見出し行になること
+        // The placeholder "Column 1" header is not emitted, and the first table row becomes the header.
+        Assert.DoesNotContain("Column 1", content);
+        Assert.Contains("|  | 12/1 | 12/2 |\n| --- | --- | --- |\n| 飛田 | 〇 | × |\n| 田中 | 〇 | 〇 |", content);
+    }
+
+    [Fact]
     public void Generate_ReadsOneNotePackage_WithSectionGroupsInHeadings()
     {
         // Arrange: ルートのセクションと、セクショングループ内のセクションを持つ .onepkg を作成する
@@ -376,6 +397,18 @@ public class OneNoteFileContentGeneratorTests : IDisposable
         var page = new OneNotePage { Title = title, Level = level };
         foreach (var element in content) page.DirectContent.Add(element);
         return page;
+    }
+
+    private static OneNoteTableRow Row(params string[] cellTexts)
+    {
+        var row = new OneNoteTableRow();
+        foreach (var text in cellTexts)
+        {
+            var cell = new OneNoteTableCell();
+            cell.Content.Add(Paragraph(text));
+            row.Cells.Add(cell);
+        }
+        return row;
     }
 
     private static OneNoteParagraph Paragraph(string text, string? style = null, bool? ordered = null)
