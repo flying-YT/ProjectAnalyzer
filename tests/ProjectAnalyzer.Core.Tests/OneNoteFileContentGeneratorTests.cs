@@ -129,6 +129,30 @@ public class OneNoteFileContentGeneratorTests : IDisposable
     }
 
     [Fact]
+    public void Generate_ReadsOneNotePackage_WithUtf8NamesLackingTheUtf8Attribute()
+    {
+        // Arrange: OneNoteがエクスポートした .onepkg と同じく、日本語のファイル名をUTF-8で持ちながら
+        // 「名前はUTF-8」の属性(0x80)が付いていない .onepkg を作る
+        // Build a .onepkg that, like one exported by OneNote, stores Japanese names in UTF-8 without
+        // the "name is UTF-8" attribute (0x80).
+        var notebook = new OneNoteNotebook { Name = "ノート" };
+        notebook.Sections.Add(NewSection("セクション1", Page("テストページ", 0, Paragraph("日本語の本文"))));
+
+        var packagePath = Path.Combine(_tempDir, "ノート.onepkg");
+        OneNotePackageWriter.Write(notebook, packagePath);
+        int cleared = ClearCabinetUtf8NameAttributes(packagePath);
+        Assert.True(cleared > 0, "テストの前提として、日本語のファイル名に属性が付いている必要があります。");
+
+        // Act
+        var content = GenerateContent();
+
+        // Assert: 属性が無くてもUTF-8の名前として読み込まれること
+        // The names are read as UTF-8 even without the attribute.
+        Assert.Contains("### セクション1 > テストページ\n", content);
+        Assert.Contains("日本語の本文", content);
+    }
+
+    [Fact]
     public void Generate_EmitsOneNoteOcrText_EvenWhenOcrIsDisabled()
     {
         // Arrange: OneNote側のOCRテキストを持つ画像を含むセクションを作成する（OCRは無効）
@@ -306,6 +330,38 @@ public class OneNoteFileContentGeneratorTests : IDisposable
         section.Name = Path.GetFileNameWithoutExtension(path);
         foreach (var page in pages) section.Pages.Add(page);
         section.Save();
+    }
+
+    /// <summary>
+    /// CABのファイル一覧(CFFILE)から、非ASCIIの名前に付いた属性 0x80 (_A_NAME_IS_UTF) を取り除きます。
+    /// Removes the 0x80 attribute (_A_NAME_IS_UTF) from non-ASCII names in the Cabinet file list (CFFILE).
+    /// </summary>
+    /// <returns>属性を取り除いた件数 / The number of entries whose attribute was removed.</returns>
+    private static int ClearCabinetUtf8NameAttributes(string path)
+    {
+        byte[] bytes = File.ReadAllBytes(path);
+        int position = (int)BitConverter.ToUInt32(bytes, 16);
+        int fileCount = BitConverter.ToUInt16(bytes, 28);
+        int cleared = 0;
+
+        for (int i = 0; i < fileCount; i++)
+        {
+            int attributePosition = position + 14;
+            int nameStart = position + 16;
+            int nameEnd = Array.IndexOf(bytes, (byte)0, nameStart);
+            bool hasNonAscii = bytes.Skip(nameStart).Take(nameEnd - nameStart).Any(b => b >= 0x80);
+
+            if (hasNonAscii && (bytes[attributePosition] & 0x80) != 0)
+            {
+                bytes[attributePosition] &= 0x7F;
+                cleared++;
+            }
+
+            position = nameEnd + 1;
+        }
+
+        File.WriteAllBytes(path, bytes);
+        return cleared;
     }
 
     private static OneNoteSection NewSection(string name, params OneNotePage[] pages)

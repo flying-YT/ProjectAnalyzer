@@ -76,7 +76,11 @@ public partial class FileContentGenerator
                 ContinueOnSectionError = true,
                 IncludeRecycleBin = false,
             };
-            OneNoteNotebook notebook = OneNotePackageReader.Read(filePath, options);
+            OneNoteNotebook notebook;
+            using (var packageStream = new MemoryStream(ReadOneNotePackageBytes(filePath), writable: false))
+            {
+                notebook = OneNotePackageReader.Read(packageStream, Path.GetFileName(filePath), options);
+            }
 
             foreach (var diagnostic in notebook.Diagnostics.Where(d => d.Severity >= OneNoteDiagnosticSeverity.Error))
             {
@@ -94,6 +98,85 @@ public partial class FileContentGenerator
         }
 
         return sections;
+    }
+
+    /// <summary>
+    /// .onepkg（CAB形式）を読み込み、UTF-8のファイル名に「名前はUTF-8」の属性を補ったバイト列を返します。
+    /// OneNoteがエクスポートした .onepkg は、日本語などのセクション名をUTF-8で書き込みながら、この属性(0x80)を
+    /// 付けていません。ライブラリは属性の無い非ASCIIの名前を文字コード不明として拒否するため、UTF-8として正しく
+    /// 読める名前に限って属性を補います。CABのファイル一覧にはチェックサムが無いため、書き換えても整合性は保たれます。
+    /// Reads a .onepkg (a Cabinet archive) and returns its bytes with the "name is UTF-8" attribute set on UTF-8 names.
+    /// A .onepkg exported by OneNote writes non-ASCII section names (e.g. Japanese) in UTF-8 without setting this
+    /// attribute (0x80). The library rejects non-ASCII names lacking it as being in an unknown encoding, so the
+    /// attribute is added to names that decode as valid UTF-8. The Cabinet file list carries no checksum, so the
+    /// archive stays consistent.
+    /// </summary>
+    /// <param name="filePath">.onepkg のパス / The path of the .onepkg file.</param>
+    /// <returns>属性を補ったバイト列 / The bytes with the attribute added.</returns>
+    private static byte[] ReadOneNotePackageBytes(string filePath)
+    {
+        byte[] bytes = File.ReadAllBytes(filePath);
+        AddUtf8NameAttributeToCabinet(bytes);
+        return bytes;
+    }
+
+    /// <summary>
+    /// CABのファイル一覧(CFFILE)を走査し、UTF-8として正しく読める非ASCIIの名前に属性 0x80 (_A_NAME_IS_UTF) を付けます。
+    /// CAB形式でない場合や、構造が想定外の場合は何もしません（その後の読み込みでライブラリがエラーを報告します）。
+    /// Walks the Cabinet file list (CFFILE) and sets the 0x80 attribute (_A_NAME_IS_UTF) on non-ASCII names that
+    /// decode as valid UTF-8. Nothing is changed when the data is not a Cabinet or its structure is unexpected
+    /// (the library then reports the error when reading).
+    /// </summary>
+    /// <param name="bytes">CABのバイト列。その場で書き換えます / The Cabinet bytes, modified in place.</param>
+    private static void AddUtf8NameAttributeToCabinet(byte[] bytes)
+    {
+        const int CabinetHeaderSize = 36;
+        const int FileEntryFixedSize = 16;
+        const int AttributeOffset = 14;
+        const ushort NameIsUtf8 = 0x80;
+
+        if (bytes.Length < CabinetHeaderSize || bytes[0] != (byte)'M' || bytes[1] != (byte)'S' || bytes[2] != (byte)'C' || bytes[3] != (byte)'F') return;
+
+        // CFHEADER: coffFiles（最初のCFFILEの絶対位置）はオフセット16、cFiles（ファイル数）はオフセット28
+        // CFHEADER: coffFiles (absolute offset of the first CFFILE) is at offset 16, cFiles (file count) at offset 28.
+        long position = BitConverter.ToUInt32(bytes, 16);
+        int fileCount = BitConverter.ToUInt16(bytes, 28);
+        var strictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+        for (int i = 0; i < fileCount; i++)
+        {
+            if (position + FileEntryFixedSize >= bytes.Length) return;
+
+            int attributePosition = (int)position + AttributeOffset;
+            int nameStart = (int)position + FileEntryFixedSize;
+            int nameEnd = Array.IndexOf(bytes, (byte)0, nameStart);
+            if (nameEnd < 0) return;
+
+            ushort attributes = BitConverter.ToUInt16(bytes, attributePosition);
+            bool hasNonAscii = false;
+            for (int j = nameStart; j < nameEnd; j++)
+            {
+                if (bytes[j] >= 0x80) { hasNonAscii = true; break; }
+            }
+
+            if (hasNonAscii && (attributes & NameIsUtf8) == 0)
+            {
+                try
+                {
+                    strictUtf8.GetString(bytes, nameStart, nameEnd - nameStart);
+                    attributes |= NameIsUtf8;
+                    bytes[attributePosition] = (byte)(attributes & 0xFF);
+                    bytes[attributePosition + 1] = (byte)(attributes >> 8);
+                }
+                catch (DecoderFallbackException)
+                {
+                    // UTF-8として読めない名前（Shift_JISなど）は推測せず、そのままにする
+                    // Names that are not valid UTF-8 (e.g. Shift_JIS) are left as they are rather than guessed.
+                }
+            }
+
+            position = nameEnd + 1;
+        }
     }
 
     /// <summary>
