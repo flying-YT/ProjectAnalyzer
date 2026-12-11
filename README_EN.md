@@ -326,7 +326,7 @@ OneNote files are read with [OfficeIMO.OneNote](https://github.com/EvotecIT/Offi
 * **Images are emitted in the `--- Embedded Image N ---` format.** The OCR text OneNote itself stored is used when present; otherwise OCR runs when `--enable-ocr` is given. Images inside tables appear as `[Image: OCR text]`.
 * **Embedded files are shown by name only, as `[Attached File: file name]`.** Their content is not extracted.
 * **Deleted pages (the OneNote_RecycleBin folder and the recycle bin inside a `.onepkg`), conflict copies left by sync, and page version history are not emitted.**
-* **Password-protected sections cannot be read.** A `.one` file is skipped with a warning; in a `.onepkg`, only that section is skipped.
+* **Password-protected sections cannot be read.** A `.one` file is skipped with a warning. In a `.onepkg`, only that section is skipped with a warning, and the output keeps the section heading followed by `[Skipped: The section is password-protected and cannot be read.]`. Note that exporting a protected section from OneNote as a standalone `.one` saves it without protection, so it is read as usual.
 
 **Example output:**
 

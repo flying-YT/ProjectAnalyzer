@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using OfficeIMO.OneNote;
 
 namespace ProjectAnalyzer.Core.Tests;
@@ -171,6 +172,46 @@ public class OneNoteFileContentGeneratorTests : IDisposable
         // The names are read as UTF-8 even without the attribute.
         Assert.Contains("### セクション1 > テストページ\n", content);
         Assert.Contains("日本語の本文", content);
+    }
+
+    [Fact]
+    public void Generate_MarksUnreadableSectionInPackage_AndKeepsTheOthers()
+    {
+        // Arrange: 読めるセクションと読めないセクションを持つ .onepkg を作る。
+        // パスワード保護されたセクションはライブラリでは作れないため、中身が壊れたセクションで代用する
+        // （どちらも、ライブラリはページ0件のセクションと警告の診断情報を返す）。
+        // Build a .onepkg with a readable section and an unreadable one. The library cannot create a
+        // password-protected section, so a corrupt one stands in (for both, the library returns a section
+        // with no pages plus a warning diagnostic).
+        var notebook = new OneNoteNotebook { Name = "ノート" };
+        notebook.Sections.Add(NewSection("読める", Page("ページ", 0, Paragraph("読める本文"))));
+        notebook.Sections.Add(NewSection("壊れた", Page("ページ", 0, Paragraph("壊れた本文"))));
+
+        var notebookDir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            OneNoteNotebookWriter.Write(notebook, notebookDir);
+            var entries = Directory.GetFiles(notebookDir)
+                .Select(path => (Name: Path.GetFileName(path), Data: Path.GetFileName(path) == "壊れた.one"
+                    ? Encoding.ASCII.GetBytes("this is not a OneNote section")
+                    : File.ReadAllBytes(path)))
+                .ToArray();
+            File.WriteAllBytes(Path.Combine(_tempDir, "ノート.onepkg"), BuildCabinet(entries));
+        }
+        finally
+        {
+            if (Directory.Exists(notebookDir)) Directory.Delete(notebookDir, true);
+        }
+
+        // Act
+        var content = GenerateContent();
+
+        // Assert: 読めるセクションは出力され、読めないセクションは見出しと理由だけが残ること
+        // The readable section is emitted, and only a heading and the reason remain for the unreadable one.
+        Assert.Contains("### 読める > ページ\n", content);
+        Assert.Contains("読める本文", content);
+        Assert.Contains("### 壊れた\n\n[Skipped: The section could not be read:", content);
+        Assert.DoesNotContain("壊れた本文", content);
     }
 
     [Fact]
@@ -383,6 +424,69 @@ public class OneNoteFileContentGeneratorTests : IDisposable
 
         File.WriteAllBytes(path, bytes);
         return cleared;
+    }
+
+    /// <summary>
+    /// 非圧縮のCAB（.onepkg の入れ物）を組み立てます。名前には「名前はUTF-8」の属性(0x80)を付けます。
+    /// Builds an uncompressed Cabinet (the container of a .onepkg). Names carry the "name is UTF-8" attribute (0x80).
+    /// </summary>
+    private static byte[] BuildCabinet((string Name, byte[] Data)[] files)
+    {
+        const int HeaderSize = 36;
+        const int FolderSize = 8;
+        var names = files.Select(f => Encoding.UTF8.GetBytes(f.Name)).ToArray();
+        var blocks = files.SelectMany(f => f.Data).Chunk(32768).ToArray();
+        int dataStart = HeaderSize + FolderSize + names.Sum(n => 16 + n.Length + 1);
+        int totalSize = dataStart + blocks.Sum(b => 8 + b.Length);
+
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+
+        // CFHEADER
+        writer.Write(Encoding.ASCII.GetBytes("MSCF"));
+        writer.Write(0u);                                   // reserved1
+        writer.Write((uint)totalSize);                      // cbCabinet
+        writer.Write(0u);                                   // reserved2
+        writer.Write((uint)(HeaderSize + FolderSize));      // coffFiles
+        writer.Write(0u);                                   // reserved3
+        writer.Write((byte)3);                              // versionMinor
+        writer.Write((byte)1);                              // versionMajor
+        writer.Write((ushort)1);                            // cFolders
+        writer.Write((ushort)files.Length);                 // cFiles
+        writer.Write((ushort)0);                            // flags
+        writer.Write((ushort)0);                            // setID
+        writer.Write((ushort)0);                            // iCabinet
+
+        // CFFOLDER（非圧縮）/ CFFOLDER (uncompressed)
+        writer.Write((uint)dataStart);
+        writer.Write((ushort)blocks.Length);
+        writer.Write((ushort)0);
+
+        // CFFILE
+        uint offset = 0;
+        for (int i = 0; i < files.Length; i++)
+        {
+            writer.Write((uint)files[i].Data.Length);       // cbFile
+            writer.Write(offset);                           // uoffFolderStart
+            writer.Write((ushort)0);                        // iFolder
+            writer.Write((ushort)0x5A21);                   // date (2025-01-01)
+            writer.Write((ushort)0);                        // time
+            writer.Write((ushort)0x80);                     // attribs: _A_NAME_IS_UTF
+            writer.Write(names[i]);
+            writer.Write((byte)0);
+            offset += (uint)files[i].Data.Length;
+        }
+
+        // CFDATA（チェックサム0は「計算していない」の意味）/ CFDATA (a zero checksum means "not computed")
+        foreach (var block in blocks)
+        {
+            writer.Write(0u);
+            writer.Write((ushort)block.Length);
+            writer.Write((ushort)block.Length);
+            writer.Write(block);
+        }
+
+        return stream.ToArray();
     }
 
     private static OneNoteSection NewSection(string name, params OneNotePage[] pages)

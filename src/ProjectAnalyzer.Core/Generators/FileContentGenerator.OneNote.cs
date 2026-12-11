@@ -82,19 +82,45 @@ public partial class FileContentGenerator
                 notebook = OneNotePackageReader.Read(packageStream, Path.GetFileName(filePath), options);
             }
 
-            foreach (var diagnostic in notebook.Diagnostics.Where(d => d.Severity >= OneNoteDiagnosticSeverity.Error))
+            // 読めなかったセクションは、ページ0件のセクションとして残り、理由は警告(Warning)の診断情報として返される。
+            // 警告を表示し、そのセクションの位置に読めなかった旨を残すため、セクションの取得元ごとに理由を控える。
+            // A section that could not be read stays as a section with no pages, and the reason comes back as a
+            // Warning diagnostic. Report it, and record the reason per section source so the output can say so
+            // where the section would have been.
+            var unreadableSections = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var diagnostic in notebook.Diagnostics.Where(d => d.Severity >= OneNoteDiagnosticSeverity.Warning))
             {
-                Console.WriteLine($"   [Warning] OneNote '{Path.GetFileName(filePath)}': {diagnostic.Message}");
+                string reason = DescribeOneNoteReadFailure(diagnostic.Code, diagnostic.Message);
+                string entryName = GetOneNotePackageEntryName(diagnostic.SourcePath);
+                Console.WriteLine(entryName.Length > 0
+                    ? $"   [Warning] OneNote '{Path.GetFileName(filePath)}': section '{entryName}' was skipped. {reason}"
+                    : $"   [Warning] OneNote '{Path.GetFileName(filePath)}': {reason}");
+
+                if (!string.IsNullOrEmpty(diagnostic.SourcePath)) unreadableSections[diagnostic.SourcePath] = reason;
             }
 
-            AppendOneNoteSections(sections, notebook.Sections, notebook.SectionGroups, new List<string>(), imageContext);
+            AppendOneNoteSections(sections, notebook.Sections, notebook.SectionGroups, new List<string>(), imageContext, unreadableSections);
         }
         else
         {
             // .one 単体にはセクション名が記録されていないため、OneNote本体と同じくファイル名をセクション名とする
             // A standalone .one carries no section name, so the file name is used, as OneNote itself does.
-            using OneNoteSection section = OneNoteSection.Load(filePath);
-            AppendOneNotePages(sections, section, new List<string> { Path.GetFileNameWithoutExtension(filePath) }, imageContext);
+            OneNoteSection section;
+            try
+            {
+                section = OneNoteSection.Load(filePath);
+            }
+            catch (OneNoteFormatException ex) when (ex.Code == OneNoteEncryptedRevisionCode)
+            {
+                // ライブラリのメッセージは内部構造の説明で原因が分かりにくいため、パスワード保護と分かる文に置き換える
+                // The library's message describes internal structures, so replace it with one that names the cause.
+                throw new InvalidOperationException(DescribeOneNoteReadFailure(ex.Code, ex.Message), ex);
+            }
+
+            using (section)
+            {
+                AppendOneNotePages(sections, section, new List<string> { Path.GetFileNameWithoutExtension(filePath) }, imageContext);
+            }
         }
 
         return sections;
@@ -187,13 +213,24 @@ public partial class FileContentGenerator
     /// Emits the sections of a notebook level followed by its section groups.
     /// Following the OneNote display order, sections come before section groups at the same level.
     /// </summary>
-    private void AppendOneNoteSections(List<string> output, IEnumerable<OneNoteSection> sections, IEnumerable<OneNoteSectionGroup> groups, List<string> parentPath, OneNoteImageContext imageContext)
+    private void AppendOneNoteSections(List<string> output, IEnumerable<OneNoteSection> sections, IEnumerable<OneNoteSectionGroup> groups, List<string> parentPath, OneNoteImageContext imageContext, IReadOnlyDictionary<string, string> unreadableSections)
     {
         foreach (var section in sections)
         {
             try
             {
-                AppendOneNotePages(output, section, new List<string>(parentPath) { NormalizeOneNoteName(section.Name, "(Untitled Section)") }, imageContext);
+                var sectionPath = new List<string>(parentPath) { NormalizeOneNoteName(section.Name, "(Untitled Section)") };
+
+                // 読めなかったセクションは、存在が分かるよう見出しと理由だけを出力する（非対応ファイルのプレースホルダと同じ考え方）
+                // For a section that could not be read, emit only its heading and the reason, so its existence is
+                // visible (the same idea as the placeholder for unsupported files).
+                if (section.Pages.Count == 0 && section.SourcePath != null && unreadableSections.TryGetValue(section.SourcePath, out var reason))
+                {
+                    output.Add($"### {string.Join(OneNotePathSeparator, sectionPath)}\n\n[Skipped: {reason}]\n\n");
+                    continue;
+                }
+
+                AppendOneNotePages(output, section, sectionPath, imageContext);
             }
             finally
             {
@@ -206,8 +243,35 @@ public partial class FileContentGenerator
             if (group.IsRecycleBin) continue;
 
             var groupPath = new List<string>(parentPath) { NormalizeOneNoteName(group.Name, "(Untitled Section Group)") };
-            AppendOneNoteSections(output, group.Sections, group.SectionGroups, groupPath, imageContext);
+            AppendOneNoteSections(output, group.Sections, group.SectionGroups, groupPath, imageContext, unreadableSections);
         }
+    }
+
+    /// <summary>
+    /// 現在の版が暗号化されている（パスワードで保護されている）ことを示すライブラリの診断コードです。
+    /// The library diagnostic code indicating that the current revision is encrypted (password-protected).
+    /// </summary>
+    private const string OneNoteEncryptedRevisionCode = "ONENOTE_ENCRYPTED_CURRENT_REVISION";
+
+    /// <summary>
+    /// セクションを読めなかった理由を、利用者に分かる文で返します。パスワード保護以外はライブラリのメッセージをそのまま使います。
+    /// Returns the reason a section could not be read in user-facing terms. Anything other than password
+    /// protection uses the library's message as-is.
+    /// </summary>
+    private static string DescribeOneNoteReadFailure(string? code, string message)
+        => code == OneNoteEncryptedRevisionCode
+            ? "The section is password-protected and cannot be read."
+            : $"The section could not be read: {message}";
+
+    /// <summary>
+    /// ライブラリの取得元表記 "パッケージ名::エントリ名" からエントリ名（セクションのファイル名）を取り出します。
+    /// Extracts the entry name (the section file name) from the library's "package::entry" source notation.
+    /// </summary>
+    private static string GetOneNotePackageEntryName(string? sourcePath)
+    {
+        if (string.IsNullOrEmpty(sourcePath)) return "";
+        int separator = sourcePath.LastIndexOf("::", StringComparison.Ordinal);
+        return separator >= 0 ? sourcePath[(separator + 2)..] : "";
     }
 
     /// <summary>
