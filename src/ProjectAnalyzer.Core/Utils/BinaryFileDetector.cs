@@ -16,7 +16,7 @@ public static class BinaryFileDetector
 {
     /// <summary>
     /// 内容がテキストでないと分かっている拡張子の一覧です。
-    /// Office形式(.docx/.docm/.xlsx/.xls/.xlsm/.pptx)は専用の抽出処理があるため、ここには含めません。
+    /// Office形式(.docx/.docm/.xlsx/.xls/.xlsm/.pptx/.one/.onepkg)は専用の抽出処理があるため、ここには含めません。
     /// The set of extensions whose content is known not to be text.
     /// Office formats have dedicated extraction paths, so they are deliberately excluded from this set.
     /// </summary>
@@ -24,6 +24,10 @@ public static class BinaryFileDetector
     {
         // 文書 / Documents
         ".pdf", ".doc", ".ppt", ".xlsb", ".odt", ".ods", ".odp", ".rtf",
+
+        // OneNoteの目次ファイル。本文を持たないため抽出しない（.one / .onepkg は専用の抽出処理で読む）
+        // The OneNote table of contents holds no content (.one / .onepkg are read by a dedicated extractor).
+        ".onetoc2",
 
         // 画像 / Images
         ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".ico",

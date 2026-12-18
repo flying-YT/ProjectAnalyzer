@@ -21,7 +21,7 @@ namespace ProjectAnalyzer.Core.Generators;
 /// プロジェクト内の各ファイルの内容をMarkdown形式で生成するクラスです。
 /// A class that generates the content of each file in the project in Markdown format.
 /// </summary>
-public class FileContentGenerator
+public partial class FileContentGenerator
 {
     private readonly AnalyzerSettings _settings;
 
@@ -164,10 +164,10 @@ public class FileContentGenerator
 
     /// <summary>
     /// 単一のソースファイルから、しきい値以下になるよう分割されたMarkdownコンテンツを生成します。
-    /// 分割はセクション（Excelのシート、PowerPointのスライド、Wordの見出し）の境界でのみ行い、
+    /// 分割はセクション（Excelのシート、PowerPointのスライド、Wordの見出し、OneNoteのページ）の境界でのみ行い、
     /// セクションが1つしかないファイルや、セクションの途中で分割が必要になる場合は分割しません。
     /// Generates the Markdown content of a single source file, split into parts under the threshold.
-    /// Splitting happens only at section boundaries (Excel sheets, PowerPoint slides, Word headings);
+    /// Splitting happens only at section boundaries (Excel sheets, PowerPoint slides, Word headings, OneNote pages);
     /// files with a single section, or splits that would fall inside a section, are left unsplit.
     /// </summary>
     /// <param name="filePath">処理対象のソースファイルのパス。/ The path of the source file to process.</param>
@@ -215,6 +215,12 @@ public class FileContentGenerator
             else if (IsPowerPointExtension(extension))
             {
                 sections = ReadPowerPointFile(filePath);
+            }
+            // OneNoteファイル(.one, .onepkg)の場合の特別処理（ページ単位のセクションに分ける）
+            // Special handling for OneNote files (.one, .onepkg), split into one section per page.
+            else if (IsOneNoteExtension(extension))
+            {
+                sections = ReadOneNoteFile(filePath);
             }
             else
             {
@@ -278,7 +284,8 @@ public class FileContentGenerator
     private static bool HasDedicatedExtractor(string filePath)
     {
         string extension = Path.GetExtension(filePath).ToLowerInvariant();
-        return IsExcelExtension(extension) || IsWordExtension(extension) || IsPowerPointExtension(extension);
+        return IsExcelExtension(extension) || IsWordExtension(extension) || IsPowerPointExtension(extension)
+            || IsOneNoteExtension(extension);
     }
 
     /// <summary>
@@ -631,18 +638,35 @@ public class FileContentGenerator
     /// </summary>
     private string ProcessImagePartOcr(DocumentFormat.OpenXml.Packaging.ImagePart imagePart, ref int imageCount)
     {
+        return ProcessImageOcr(() =>
+        {
+            using var stream = imagePart.GetStream();
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            return ms.ToArray();
+        }, imagePart.ContentType, ref imageCount);
+    }
+
+    /// <summary>
+    /// 画像のバイト列からOCRテキストを抽出し、Markdownの断片として返します。
+    /// 画像の読み出しで発生した例外もOCRエラーとして出力に含めるため、読み出し処理を受け取ります。
+    /// Extracts OCR text from image bytes and returns it as a Markdown fragment.
+    /// It takes the read operation itself, so that a failure while reading is reported as an OCR error too.
+    /// </summary>
+    /// <param name="readImageBytes">画像のバイト列を読み出す処理 / Reads the image bytes.</param>
+    /// <param name="contentType">画像のContent-Type。不明な場合は null / The image content type, or null when unknown.</param>
+    /// <param name="imageCount">ファイル内での画像の通し番号 / The running image number within the file.</param>
+    /// <returns>OCR結果のMarkdown / The OCR result as Markdown.</returns>
+    private string ProcessImageOcr(Func<byte[]> readImageBytes, string? contentType, ref int imageCount)
+    {
         var sb = new StringBuilder();
-        sb.AppendLine($"\n--- Embedded Image {imageCount} (ContentType: {imagePart.ContentType}) ---");
+        sb.AppendLine(string.IsNullOrEmpty(contentType)
+            ? $"\n--- Embedded Image {imageCount} ---"
+            : $"\n--- Embedded Image {imageCount} (ContentType: {contentType}) ---");
 
         try
         {
-            byte[] imageBytes;
-            using (var stream = imagePart.GetStream())
-            using (var ms = new MemoryStream())
-            {
-                stream.CopyTo(ms);
-                imageBytes = ms.ToArray();
-            }
+            byte[] imageBytes = readImageBytes();
 
             string ocrText = PaddleOcrEngine.Recognize(imageBytes);
 

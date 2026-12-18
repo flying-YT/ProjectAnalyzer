@@ -6,12 +6,12 @@
     <Nullable>enable</Nullable>
 
     <PackageId>ProjectAnalyzer.Core</PackageId>
-    <Version>1.4.1</Version>
+    <Version>1.5.0</Version>
     <Authors>flying-YT</Authors>
     <Title>Project Analyzer</Title>
-    <Description>Turns a project folder or GitHub repository - including Word, Excel and PowerPoint documents - into LLM-ready Markdown context for NotebookLM, ChatGPT, Claude and other AI tools. Supports OCR, size-based splitting and HTML sanitizing. / 指定されたプロジェクトフォルダまたはGitHubリポジトリの構造と内容を分析し、AI (LLM) のコンテキストとして利用しやすいようにMarkdownとして出力するライブラリです。Word・Excel・PowerPointの読み込みにも対応しています。</Description>
+    <Description>Turns a project folder or GitHub repository - including Word, Excel, PowerPoint and OneNote documents - into LLM-ready Markdown context for NotebookLM, ChatGPT, Claude and other AI tools. Supports OCR, size-based splitting and HTML sanitizing. / 指定されたプロジェクトフォルダまたはGitHubリポジトリの構造と内容を分析し、AI (LLM) のコンテキストとして利用しやすいようにMarkdownとして出力するライブラリです。Word・Excel・PowerPoint・OneNoteの読み込みにも対応しています。</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageTags>llm;ai;markdown;notebooklm;chatgpt;claude;rag;context;code-analysis;repository;github;docx;xlsx;pptx;office;word;excel;powerpoint;ocr;documentation;cli</PackageTags>
+    <PackageTags>llm;ai;markdown;notebooklm;chatgpt;claude;rag;context;code-analysis;repository;github;docx;xlsx;pptx;onenote;office;word;excel;powerpoint;ocr;documentation;cli</PackageTags>
     <PackageProjectUrl>https://github.com/flying-YT/ProjectAnalyzer</PackageProjectUrl>
     <RepositoryUrl>https://github.com/flying-YT/ProjectAnalyzer</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
@@ -86,6 +86,10 @@
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.4.1" />
     <PackageReference Include="ExcelDataReader" Version="3.8.0" />
     <PackageReference Include="ExcelDataReader.DataSet" Version="3.8.0" />
+    <!-- OneNote (.one / .onepkg) の読み込みとMarkdown変換。OneNote本体やCOMは不要
+         Reads OneNote files (.one / .onepkg) and projects them to Markdown, without OneNote or COM. -->
+    <PackageReference Include="OfficeIMO.OneNote" Version="3.6.2" />
+    <PackageReference Include="OfficeIMO.OneNote.Markdown" Version="3.6.2" />
     <!-- RapidOcrNet同梱のv5ラテン文字モデルは使わないため、モデルをコピーするbuildアセットを除外する
          The bundled PP-OCRv5 Latin models are unused, so exclude the build assets that copy them. -->
     <PackageReference Include="RapidOcrNet" Version="4.2.0" ExcludeAssets="build" />
