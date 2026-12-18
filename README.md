@@ -347,6 +347,8 @@ OneNoteのファイルは、[OfficeIMO.OneNote](https://github.com/EvotecIT/Offi
 | 田中 | 手順書の更新 |
 ```
 
+ノートブック全体の変換例（変換前の `.onepkg` と変換結果）は、[samples/onenote](samples/onenote/) にあります。ダウンロードして、そのまま試すこともできます。
+
 > **OneNoteのファイルを用意するには:** 現在のOneNoteは、ノートブックをOneDriveやSharePointに保存するのが標準のため、手元に `.one` ファイルが無いことがあります。OneNoteの「ファイル」→「エクスポート」で、ノートブックを `.onepkg` 形式でエクスポートしてください。デスクトップ版OneNoteでパソコン上に保存しているノートブックは、そのフォルダを指定すれば `.one` ファイルがそのまま読み込まれます。
 
 ### **非対応形式のファイルの扱い**

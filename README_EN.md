@@ -347,6 +347,8 @@ OneNote files are read with [OfficeIMO.OneNote](https://github.com/EvotecIT/Offi
 | Tanaka | Update the runbook |
 ```
 
+A full notebook example (the source `.onepkg` and its converted output) is in [samples/onenote](samples/onenote/). You can download it and try it yourself.
+
 > **Getting OneNote files:** Modern OneNote stores notebooks in OneDrive or SharePoint by default, so you may have no `.one` files at hand. Export the notebook in `.onepkg` format from OneNote via File → Export. For notebooks the desktop OneNote stores on your PC, point the tool at that folder and the `.one` files are read as they are.
 
 ### **Handling of unsupported files**
