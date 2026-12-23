@@ -415,8 +415,9 @@ A file is split only when **both** of the following hold.
     # Directly analyzing a GitHub repository
     ProjectAnalyzer.Cli.exe "https://github.com/username/repository.git"
 
-    # For a private repository (include the access token)
-    ProjectAnalyzer.Cli.exe "https://<YOUR_TOKEN>@github.com/username/repository.git"
+    # For a private repository (pass the access token in the GITHUB_PAT environment variable)
+    set GITHUB_PAT=<YOUR_TOKEN>
+    ProjectAnalyzer.Cli.exe "https://github.com/username/repository.git"
     ```
 
 *   **B. Running from Source Code (.NET SDK Environment / Cross-platform)**
@@ -439,8 +440,8 @@ A file is split only when **both** of the following hold.
     # Directly analyzing a GitHub repository
     dotnet run -- "https://github.com/username/repository.git"
 
-    # For a private repository (include the access token)
-    dotnet run -- "https://<YOUR_TOKEN>@github.com/username/repository.git"
+    # For a private repository (pass the access token in the GITHUB_PAT environment variable)
+    GITHUB_PAT=<YOUR_TOKEN> dotnet run -- "https://github.com/username/repository.git"
     ```
 
     **Path Specification Example:**
@@ -448,6 +449,18 @@ A file is split only when **both** of the following hold.
     ```bash
     dotnet run -- "C:\path\to\your\project" "C:\path\to\output"
     ```
+
+### **Analyzing GitHub Repositories**
+
+When you specify a URL starting with `https://github.com/`, the repository is cloned into a temporary folder, analyzed, and the temporary folder is deleted afterwards.
+
+* **`git` is required on the machine that runs the analysis.** The clone uses the `git` installed where this tool runs (it must be on the PATH).
+* **To select a branch**, pass the URL as GitHub shows it, such as `https://github.com/username/repository/tree/branch-name`.
+* **For a private repository**, set your access token in the `GITHUB_PAT` environment variable.
+  * Using a token requires **git 2.31 or later** (the token is passed to git through environment variables and is left neither in the command line nor in the cloned folder).
+  * Putting the token in the URL (`https://<YOUR_TOKEN>@github.com/...`) is not supported. A token on the command line is visible to other users on the same machine, so use the environment variable.
+  * A **fine-grained personal access token** limited to reading the target repositories (Contents: Read-only) is recommended.
+* When a repository needs authentication and no token is set, the clone fails immediately instead of waiting for input. A clone that does not finish within 10 minutes is aborted.
 
 ### **4. Integrating into Your Own Project (Using ProjectAnalyzer.Core)**
 
