@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="OcrBenchmark" />
+    <InternalsVisibleTo Include="ProjectAnalyzer.Core.Tests" />
   </ItemGroup>
 
   <ItemGroup>

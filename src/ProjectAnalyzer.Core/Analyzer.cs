@@ -205,44 +205,18 @@ public class Analyzer: IDisposable
     {
         // 一時フォルダが設定されていて、存在する場合のみ削除を実行
         // Execute deletion only if a temporary folder is set and exists.
-        if (!string.IsNullOrEmpty(_settings.TempClonePath) && Directory.Exists(_settings.TempClonePath))
+        string? tempPath = _settings.TempCloneRoot ?? _settings.TempClonePath;
+        if (!string.IsNullOrEmpty(tempPath) && Directory.Exists(tempPath))
         {
             try
             {
-                RemoveReadOnlyAttributes(new DirectoryInfo(_settings.TempClonePath));
-                Directory.Delete(_settings.TempClonePath, true);
+                TemporaryDirectory.Delete(tempPath);
                 Console.WriteLine("🧹 Cleaned up temporary repository files.");
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"⚠️ Failed to clean up temporary directory: {ex.Message}");
             }
-        }
-    }
-
-    /// <summary>
-    /// 指定されたディレクトリ内のすべてのファイルの読み取り専用属性を削除します。
-    /// シンボリックリンクは辿りません。SearchOption.AllDirectories はディレクトリのリンクも辿るため、
-    /// リンクを含む一時フォルダを後始末すると、フォルダ外のファイルの属性まで変更してしまうためです。
-    /// Removes read-only attributes from all files in the specified directory.
-    /// Symbolic links are not followed: SearchOption.AllDirectories walks into directory links, so
-    /// cleaning up a temporary folder containing one would alter files outside that folder.
-    /// </summary>
-    /// <param name="directory">処理対象のディレクトリ / The directory to process.</param>
-    private void RemoveReadOnlyAttributes(DirectoryInfo directory)
-    {
-        foreach (var file in directory.GetFiles())
-        {
-            if (SymbolicLinkDetector.IsSymbolicLink(file)) continue;
-
-            file.Attributes &= ~FileAttributes.ReadOnly;
-        }
-
-        foreach (var subDirectory in directory.GetDirectories())
-        {
-            if (SymbolicLinkDetector.IsSymbolicLink(subDirectory)) continue;
-
-            RemoveReadOnlyAttributes(subDirectory);
         }
     }
 }
