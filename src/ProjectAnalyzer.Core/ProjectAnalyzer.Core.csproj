@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
 
     <PackageId>ProjectAnalyzer.Core</PackageId>
-    <Version>1.5.0</Version>
+    <Version>1.5.1</Version>
     <Authors>flying-YT</Authors>
     <Title>Project Analyzer</Title>
     <Description>Turns a project folder or GitHub repository - including Word, Excel, PowerPoint and OneNote documents - into LLM-ready Markdown context for NotebookLM, ChatGPT, Claude and other AI tools. Supports OCR, size-based splitting and HTML sanitizing. / 指定されたプロジェクトフォルダまたはGitHubリポジトリの構造と内容を分析し、AI (LLM) のコンテキストとして利用しやすいようにMarkdownとして出力するライブラリです。Word・Excel・PowerPoint・OneNoteの読み込みにも対応しています。</Description>
