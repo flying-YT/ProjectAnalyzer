@@ -457,7 +457,7 @@ When you specify a URL starting with `https://github.com/`, the repository is cl
 * **`git` is required on the machine that runs the analysis.** The clone uses the `git` installed where this tool runs (it must be on the PATH).
 * **To select a branch**, pass the URL as GitHub shows it, such as `https://github.com/username/repository/tree/branch-name`.
 * **For a private repository**, set your access token in the `GITHUB_PAT` environment variable.
-  * Using a token requires **git 2.31 or later** (the token is passed to git through environment variables and is left neither in the command line nor in the cloned folder).
+  * Using a token requires **git 2.31 or later** (the token is passed to git through environment variables and is left neither in the command line nor in the cloned folder). With an older git, the tool reports this as an error before cloning.
   * Putting the token in the URL (`https://<YOUR_TOKEN>@github.com/...`) is not supported. A token on the command line is visible to other users on the same machine, so use the environment variable.
   * A **fine-grained personal access token** limited to reading the target repositories (Contents: Read-only) is recommended.
 * When a repository needs authentication and no token is set, the clone fails immediately instead of waiting for input. A clone that does not finish within 10 minutes is aborted.

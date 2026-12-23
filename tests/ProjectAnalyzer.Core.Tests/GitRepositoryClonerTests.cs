@@ -208,4 +208,46 @@ public class GitRepositoryClonerTests
 
         Assert.False(Directory.Exists(root));
     }
+
+    [Theory]
+    [InlineData("git version 2.34.1", "2.34.1")]
+    [InlineData("git version 2.39.2.windows.1", "2.39.2")]
+    [InlineData("git version 2.30.1 (Apple Git-130)", "2.30.1")]
+    [InlineData("git version 2.31", "2.31.0")]
+    public void ParseGitVersion_ReadsCommonFormats(string output, string expected)
+    {
+        Assert.Equal(Version.Parse(expected), GitRepositoryCloner.ParseGitVersion(output));
+    }
+
+    [Fact]
+    public void ParseGitVersion_ReturnsNullForUnexpectedOutput()
+    {
+        Assert.Null(GitRepositoryCloner.ParseGitVersion("command not found"));
+    }
+
+    [Fact]
+    public void EnsureGitSupportsToken_RejectsGitOlderThan231()
+    {
+        var ex = Assert.Throws<NotSupportedException>(() => GitRepositoryCloner.EnsureGitSupportsToken(new Version(2, 30, 2)));
+
+        Assert.Contains("git 2.31 or later", ex.Message);
+        Assert.Contains("2.30.2", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("2.31.0")]
+    [InlineData("2.34.1")]
+    [InlineData("3.0.0")]
+    public void EnsureGitSupportsToken_AcceptsGit231OrLater(string version)
+    {
+        GitRepositoryCloner.EnsureGitSupportsToken(Version.Parse(version));
+    }
+
+    [Fact]
+    public void EnsureGitSupportsToken_AcceptsUnknownVersion()
+    {
+        // バージョンを判定できない場合は止めず、クローン自体の成否に任せる
+        // An unknown version does not block; the clone itself decides.
+        GitRepositoryCloner.EnsureGitSupportsToken(null);
+    }
 }

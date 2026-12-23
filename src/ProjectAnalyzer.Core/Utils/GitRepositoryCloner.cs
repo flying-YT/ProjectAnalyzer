@@ -31,6 +31,12 @@ internal static class GitRepositoryCloner
     internal static readonly TimeSpan CloneTimeout = TimeSpan.FromMinutes(10);
 
     /// <summary>
+    /// トークンを環境変数経由の設定(GIT_CONFIG_COUNT)で渡すために必要な git の最小バージョン。
+    /// The minimum git version that reads configuration from environment variables (GIT_CONFIG_COUNT), used to pass the token.
+    /// </summary>
+    internal static readonly Version MinimumGitVersionForToken = new Version(2, 31);
+
+    /// <summary>
     /// 指定されたパスがクローン対象のGitHubリポジトリのURLかどうかを判定します。
     /// Determines whether the specified path is a GitHub repository URL to clone.
     /// </summary>
@@ -50,10 +56,21 @@ internal static class GitRepositoryCloner
     /// <param name="repositoryUrl">リポジトリのURL（/tree/ブランチ名 を含んでもよい） / The repository URL, optionally with /tree/branch.</param>
     /// <param name="tempRootPath">作成した一時フォルダ。後始末ではこのフォルダごと削除する / The temporary folder created; cleanup deletes this whole folder.</param>
     /// <param name="runGit">gitの実行処理。テストで差し替えるためのもの / Runs git; replaceable for tests.</param>
+    /// <param name="getGitVersion">gitのバージョンの取得処理。テストで差し替えるためのもの / Gets the git version; replaceable for tests.</param>
     /// <returns>クローン先のパス / The path of the clone.</returns>
-    internal static string CloneToTemporaryDirectory(string repositoryUrl, out string tempRootPath, Action<ProcessStartInfo>? runGit = null)
+    internal static string CloneToTemporaryDirectory(string repositoryUrl, out string tempRootPath, Action<ProcessStartInfo>? runGit = null, Func<Version?>? getGitVersion = null)
     {
         var (cloneUrl, branchName) = SplitBranch(repositoryUrl);
+
+        string? token = Environment.GetEnvironmentVariable("GITHUB_PAT");
+        if (!string.IsNullOrEmpty(token))
+        {
+            // 古い git は環境変数経由の設定を無視するため、トークンが使われないまま認証エラーになる。
+            // 原因が分かりにくいため、クローンの前に確認して分かりやすいエラーにする。
+            // An older git ignores configuration from environment variables, so the token would silently go
+            // unused and the clone would fail with an authentication error. Check first and say why instead.
+            EnsureGitSupportsToken((getGitVersion ?? GetGitVersion)());
+        }
 
         // リポジトリ名を抽出 (ツリー表示を見やすくするため)
         // Extract repository name (to make the tree view easier to read).
@@ -80,7 +97,6 @@ internal static class GitRepositoryCloner
                 throw new ArgumentException("Invalid repository name in URL: path traversal detected.");
             }
 
-            string? token = Environment.GetEnvironmentVariable("GITHUB_PAT");
             if (!string.IsNullOrEmpty(token))
             {
                 Console.WriteLine("🔒 Using Personal Access Token for authentication.");
@@ -111,6 +127,69 @@ internal static class GitRepositoryCloner
             // A folder left behind on failure would keep a partially fetched private repository on disk.
             TemporaryDirectory.TryDelete(tempRoot);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// トークンを使うのに必要なバージョンの git かどうかを確認し、古い場合は例外を投げます。
+    /// バージョンを判定できない場合は、確認せずに続行します（クローン自体の成否で判断する）。
+    /// Checks that git is recent enough to use the token, and throws when it is too old.
+    /// When the version cannot be determined, it carries on (the clone itself then succeeds or fails).
+    /// </summary>
+    /// <param name="gitVersion">gitのバージョン。判定できない場合は null / The git version, or null when unknown.</param>
+    internal static void EnsureGitSupportsToken(Version? gitVersion)
+    {
+        if (gitVersion == null || gitVersion >= MinimumGitVersionForToken) return;
+
+        throw new NotSupportedException(
+            $"Using GITHUB_PAT requires git {MinimumGitVersionForToken} or later, but git {gitVersion} was found. " +
+            "Please update git, or clone the repository yourself and pass the local folder path instead.");
+    }
+
+    /// <summary>
+    /// "git --version" の出力からバージョンを取り出します。
+    /// "git version 2.39.2.windows.1" や "git version 2.30.1 (Apple Git-130)" のような形式にも対応します。
+    /// Extracts the version from the output of "git --version".
+    /// Also handles forms such as "git version 2.39.2.windows.1" and "git version 2.30.1 (Apple Git-130)".
+    /// </summary>
+    /// <param name="output">"git --version" の出力 / The output of "git --version".</param>
+    /// <returns>バージョン。読み取れない場合は null / The version, or null when it cannot be read.</returns>
+    internal static Version? ParseGitVersion(string output)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(output, @"git version (\d+)\.(\d+)(?:\.(\d+))?");
+        if (!match.Success) return null;
+
+        int major = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+        int minor = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+        int patch = match.Groups[3].Success ? int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture) : 0;
+        return new Version(major, minor, patch);
+    }
+
+    /// <summary>
+    /// インストールされている git のバージョンを取得します。取得できない場合は null を返します。
+    /// git が見つからない場合も null を返し、その後のクローンで通常のエラーとして報告させます。
+    /// Gets the version of the installed git, or null when it cannot be determined.
+    /// A missing git also yields null, so that the clone that follows reports it as the usual error.
+    /// </summary>
+    /// <returns>gitのバージョン / The git version.</returns>
+    private static Version? GetGitVersion()
+    {
+        try
+        {
+            var startInfo = new ProcessStartInfo("git")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            startInfo.ArgumentList.Add("--version");
+
+            return ParseGitVersion(RunGit(startInfo, TimeSpan.FromSeconds(30)));
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 
@@ -221,7 +300,8 @@ internal static class GitRepositoryCloner
     /// </summary>
     /// <param name="startInfo">起動情報 / The start info.</param>
     /// <param name="timeout">待つ時間の上限 / How long to wait.</param>
-    internal static void RunGit(ProcessStartInfo startInfo, TimeSpan timeout)
+    /// <returns>標準出力の内容 / The standard output.</returns>
+    internal static string RunGit(ProcessStartInfo startInfo, TimeSpan timeout)
     {
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("Failed to start git.");
@@ -246,11 +326,12 @@ internal static class GitRepositoryCloner
         // 時間指定の WaitForExit は出力の読み取り完了を待たないため、引数なしで改めて待つ
         // The timed WaitForExit does not wait for the output to be drained, so wait again without a timeout.
         process.WaitForExit();
-        standardOutput.Wait();
 
         if (process.ExitCode != 0)
         {
             throw new InvalidOperationException(standardError.Result.Trim());
         }
+
+        return standardOutput.Result;
     }
 }
