@@ -415,8 +415,9 @@ PDFや画像などテキストとして読み込めないファイルは、そ�
     # GitHubリポジトリを直接分析
     ProjectAnalyzer.Cli.exe "https://github.com/username/repository.git"
 
-    # プライベートリポジトリの場合 (アクセストークンを含める)
-    ProjectAnalyzer.Cli.exe "https://<YOUR_TOKEN>@github.com/username/repository.git"
+    # プライベートリポジトリの場合 (アクセストークンは環境変数 GITHUB_PAT で渡す)
+    set GITHUB_PAT=<YOUR_TOKEN>
+    ProjectAnalyzer.Cli.exe "https://github.com/username/repository.git"
     ```
 
 *   **B. ソースコードから実行する場合 (.NET SDK環境 / クロスプラットフォーム)**
@@ -439,8 +440,8 @@ PDFや画像などテキストとして読み込めないファイルは、そ�
     # GitHubリポジトリを直接分析
     dotnet run -- "https://github.com/username/repository.git"
 
-    # プライベートリポジトリの場合 (アクセストークンを含める)
-    dotnet run -- "https://<YOUR_TOKEN>@github.com/username/repository.git"
+    # プライベートリポジトリの場合 (アクセストークンは環境変数 GITHUB_PAT で渡す)
+    GITHUB_PAT=<YOUR_TOKEN> dotnet run -- "https://github.com/username/repository.git"
     ```
 
     **パス指定の実行例:**
@@ -448,6 +449,18 @@ PDFや画像などテキストとして読み込めないファイルは、そ�
     ```bash
     dotnet run -- "C:\path\to\your\project" "C:\path\to\output"
     ```
+
+### **GitHubリポジトリの分析について**
+
+`https://github.com/` で始まるURLを指定すると、リポジトリを一時フォルダへクローンしてから分析し、終了後に一時フォルダを削除します。
+
+* **実行する環境に `git` コマンドが必要です。** クローンには、このツールを実行するマシンにインストールされている `git` を使用します（PATHが通っている必要があります）。
+* **ブランチを指定する場合**は、`https://github.com/username/repository/tree/ブランチ名` のように、GitHubで表示しているURLをそのまま指定できます。
+* **プライベートリポジトリ**を分析する場合は、アクセストークンを環境変数 `GITHUB_PAT` に設定してください。
+  * トークンを使う場合は **git 2.31 以降**が必要です（トークンは環境変数経由で git に渡し、コマンドラインやクローンしたフォルダには残しません）。git が古い場合は、クローンの前にその旨をエラーで表示して終了します。
+  * URLにトークンを含める書き方（`https://<YOUR_TOKEN>@github.com/...`）には対応していません。コマンドラインに書いたトークンは同じマシンの他のユーザーからも見えるため、環境変数を使ってください。
+  * トークンは、対象のリポジトリだけを読み取れる **Fine-grained personal access token**（Contents: Read-only）をおすすめします。
+* 認証が必要なのにトークンが無い場合は、入力を待たずにエラーで終了します。また、クローンが10分以内に終わらない場合は中断します。
 
 ### **4\. 自作プロジェクトへの組み込み (ProjectAnalyzer.Core の利用)**
 

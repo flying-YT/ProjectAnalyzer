@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using ProjectAnalyzer.Core.Models;
@@ -34,108 +33,40 @@ public static class SettingsLoader
     {
         string targetPath = projectPath;
         string? tempCloneDir = null;
+        string? tempCloneRoot = null;
 
         // URLの場合は Git Clone を実行する
         // Execute Git Clone if it is a URL.
-        if (projectPath.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
+        if (GitRepositoryCloner.IsGitHubUrl(projectPath))
         {
-            string cloneUrl = projectPath;
-            string branchName = string.Empty;
-
-            // URLに "/tree/" が含まれている場合、リポジトリURLとブランチ名に分割する
-            // If the URL contains "/tree/", split it into the repository URL and the branch name.
-            const string treeIndicator = "/tree/";
-            int treeIndex = projectPath.IndexOf(treeIndicator, StringComparison.OrdinalIgnoreCase);
-            
-            if (treeIndex > 0)
-            {
-                cloneUrl = projectPath.Substring(0, treeIndex); // ベースのリポジトリURL
-                                                                // Base repository URL
-                branchName = projectPath.Substring(treeIndex + treeIndicator.Length).TrimEnd('/'); // ブランチ名
-                                                                                                   // Branch name
-            }
-
-            // リポジトリ名を抽出 (ツリー表示を見やすくするため)
-            // Extract repository name (to make the tree view easier to read).
-            string repoName = cloneUrl.TrimEnd('/').Split('/').Last();
-            if (repoName.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
-            {
-                repoName = repoName.Substring(0, repoName.Length - 4);
-            }
-
-            // パストラバーサル対策: repoName が意図したベースディレクトリ外に解決されないことを確認する
-            // Path traversal guard: ensure repoName does not resolve outside the intended base directory.
-            string baseDir = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "ProjectAnalyzer"));
-            tempCloneDir = Path.GetFullPath(Path.Combine(baseDir, Guid.NewGuid().ToString(), repoName));
-            if (!tempCloneDir.StartsWith(baseDir + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            {
-                throw new ArgumentException($"Invalid repository name in URL: path traversal detected.");
-            }
-            Directory.CreateDirectory(tempCloneDir);
-
-            // PATによる認証の組み込み
-            // Incorporate authentication using PAT.
-            string authCloneUrl = cloneUrl;
-            string? pat = Environment.GetEnvironmentVariable("GITHUB_PAT");
-            if (!string.IsNullOrEmpty(pat))
-            {
-                var uriBuilder = new UriBuilder(cloneUrl) { UserName = pat };
-                authCloneUrl = uriBuilder.ToString();
-                Console.WriteLine("🔒 Using Personal Access Token for authentication.");
-            }
-
-            // ログ出力の切り替え
-            // Switch log output.
-            if (string.IsNullOrEmpty(branchName))
-            {
-                Console.WriteLine($"📥 Cloning repository from {cloneUrl}...");
-            }
-            else
-            {
-                Console.WriteLine($"📥 Cloning repository from {cloneUrl} (Branch: {branchName})...");
-            }
-
-            // 引数インジェクション対策: ArgumentList を使い各引数を個別要素として渡す
-            // Argument injection guard: use ArgumentList to pass each argument as a discrete element.
-            var processInfo = new ProcessStartInfo("git")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            processInfo.ArgumentList.Add("clone");
-            processInfo.ArgumentList.Add("--depth");
-            processInfo.ArgumentList.Add("1");
-            if (!string.IsNullOrEmpty(branchName))
-            {
-                // ブランチ指定がある場合は -b オプションを追加
-                // Add -b option if a branch is specified.
-                processInfo.ArgumentList.Add("-b");
-                processInfo.ArgumentList.Add(branchName);
-            }
-            processInfo.ArgumentList.Add(authCloneUrl);
-            processInfo.ArgumentList.Add(tempCloneDir);
-
-            using var process = Process.Start(processInfo);
-            process?.WaitForExit();
-
-            if (process == null || process.ExitCode != 0)
-            {
-                string error = process?.StandardError.ReadToEnd() ?? "Unknown error";
-                // ログにPATが漏れないように authCloneUrl ではなく cloneUrl を使用
-                // Use cloneUrl instead of authCloneUrl to prevent PAT leakage in logs.
-                string safeCommand = $"git clone --depth 1{(string.IsNullOrEmpty(branchName) ? "" : $" -b {branchName}")} {cloneUrl} {tempCloneDir}";
-                throw new Exception($"Git clone failed: {error}\nCommand Executed: {safeCommand}");
-            }
-
             // 分析対象のパスをクローンした一時フォルダに差し替える
             // Replace the analysis target path with the cloned temporary folder.
+            tempCloneDir = GitRepositoryCloner.CloneToTemporaryDirectory(projectPath, out string cloneRoot);
+            tempCloneRoot = cloneRoot;
             targetPath = tempCloneDir;
         }
 
-        // --- 以下は既存のロジック ---
-        // --- The following is the existing logic ---
+        try
+        {
+            var settings = LoadSettings(targetPath, outputPath, tempCloneDir, outputToFile, omitCodeBlockTicks, outputPerFile, sanitizeHtmlTags, removeIndent, enableOcr, maxOutputSize);
+            settings.TempCloneRoot = tempCloneRoot;
+            return settings;
+        }
+        catch
+        {
+            // 設定の読み込みに失敗すると Analyzer が作られず後始末も行われないため、ここで一時フォルダを削除する
+            // When loading fails no Analyzer is created to clean up, so the temporary folder is deleted here.
+            if (tempCloneRoot != null) TemporaryDirectory.TryDelete(tempCloneRoot);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// 分析対象のフォルダから除外設定を読み込み、`AnalyzerSettings` オブジェクトを生成します。
+    /// Loads the ignore settings from the folder to analyze and creates an `AnalyzerSettings` object.
+    /// </summary>
+    private static AnalyzerSettings LoadSettings(string targetPath, string outputPath, string? tempCloneDir, bool outputToFile, bool omitCodeBlockTicks, bool outputPerFile, bool sanitizeHtmlTags, bool removeIndent, bool enableOcr, long maxOutputSize)
+    {
         // 除外パターンは記述順に意味がある（否定パターン ! は、それより前の行で除外したものを戻す）ため、リストで保持する。
         // 既定の除外を先頭に置くことで、利用者が ! で対象に戻すこともできる。
         // Ignore patterns are kept in a list because order matters (a ! pattern re-includes what earlier lines excluded).

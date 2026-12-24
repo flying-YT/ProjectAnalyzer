@@ -99,4 +99,8 @@ catch (Exception ex)
     Console.ForegroundColor = ConsoleColor.Red;
     Console.WriteLine($"\n❌ An unhandled error occurred: {ex.Message}");
     Console.ResetColor();
+
+    // 呼び出し元のスクリプトやCIが失敗を検知できるよう、0以外の終了コードを返す
+    // Return a non-zero exit code so that calling scripts and CI can detect the failure.
+    Environment.ExitCode = 1;
 }

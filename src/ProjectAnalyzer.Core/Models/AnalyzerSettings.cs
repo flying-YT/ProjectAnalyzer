@@ -88,6 +88,14 @@ public class AnalyzerSettings
     public string? TempClonePath { get; }
 
     /// <summary>
+    /// クローンのために作成した一時フォルダ。後始末ではこのフォルダごと削除します。
+    /// 未設定の場合は TempClonePath を削除します。
+    /// The temporary folder created for the clone; cleanup deletes this whole folder.
+    /// When unset, TempClonePath is deleted instead.
+    /// </summary>
+    internal string? TempCloneRoot { get; set; }
+
+    /// <summary>
     /// AnalyzerSettings クラスの新しいインスタンスを初期化します。
     /// Initializes a new instance of the AnalyzerSettings class.
     /// </summary>
